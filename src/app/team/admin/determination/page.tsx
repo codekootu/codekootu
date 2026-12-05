@@ -8,10 +8,11 @@ import {
   Users, ArrowLeft, Check, User, Trophy
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import ProjectsManager from '@/components/team/ProjectsManager';
 
 export default function FinalDeterminationPanel() {
   const supabase = createClient();
-  const [activeTab, setActiveTab] = useState<'ideas' | 'restock' | 'members'>('ideas');
+  const [activeTab, setActiveTab] = useState<'ideas' | 'restock' | 'members' | 'projects'>('ideas');
   
   // Data States
   const [ideas, setIdeas] = useState<any[]>([]);
@@ -133,6 +134,13 @@ export default function FinalDeterminationPanel() {
           className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'members' ? 'border-[#2dd4bf] text-[#2dd4bf]' : 'border-transparent text-[#78837c] hover:text-white'}`}
         >
           <Trophy className="w-4 h-4" /> Final Member Verdicts
+        </button>
+
+        <button 
+          onClick={() => setActiveTab('projects')}
+          className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'projects' ? 'border-[#f59e0b] text-[#f59e0b]' : 'border-transparent text-[#78837c] hover:text-white'}`}
+        >
+          <Package className="w-4 h-4" /> Public Projects
         </button>
 
         <button 
@@ -279,6 +287,12 @@ export default function FinalDeterminationPanel() {
                     );
                   })
               )}
+            </motion.div>
+          )}
+
+          {activeTab === 'projects' && (
+            <motion.div key="projects" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+              <ProjectsManager />
             </motion.div>
           )}
 
