@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
   let ticks = 0;
   let score = 0;
   let trees = 0;
-  let flagged = false;
+  let flagged = false; // audit note on the session only; never hides the score
 
   if (sess.engine_version !== ENGINE_VERSION) {
     rejectReason = 'engine_version_mismatch';
@@ -118,7 +118,6 @@ export async function POST(req: NextRequest) {
     ok: true,
     score: row.o_score,
     treesCleared: trees,
-    pendingReview: flagged,
     best: s?.best_score ?? null,
     place: s?.place ?? null,
     totalPlayers: s?.total_players ?? null,

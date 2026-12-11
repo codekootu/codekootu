@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Loader2, Lock, LogOut, Snowflake, Trophy } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { MAX_TICKS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y } from '@/lib/christmas/engine';
+import { MAX_TICKS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y, levelForScore, MAX_LEVEL } from '@/lib/christmas/engine';
 import { validateName, validatePhone } from '@/lib/christmas/validation';
 import { drawBackdrop, drawSanta, drawTree, makeFlakes, themeAt, type Flake } from './sprites';
 
@@ -29,7 +29,6 @@ interface Standing {
 interface SavedResult {
   score: number;
   treesCleared: number;
-  pendingReview: boolean;
   best: number | null;
   place: number | null;
   totalPlayers: number | null;
@@ -58,8 +57,55 @@ function Frame({ children, className = '' }: { children: React.ReactNode; classN
   );
 }
 
-function Leaderboard({ rows, me, loading }: { rows: Row[]; me: Standing | null; loading: boolean }) {
-  const meInTop = rows.some((r) => r.isMe);
+function LbRow({ r }: { r: Row }) {
+  return (
+    <li
+      className={`flex items-center gap-3 px-3 py-2 text-xs font-mono ${
+        r.isMe ? 'bg-[#DC2626]/20 border border-[#EF4444]/50' : 'bg-white/[0.03] border border-transparent'
+      }`}
+    >
+      <span className={`w-8 text-right ${r.place <= 3 ? 'text-[#EF4444] font-bold' : 'text-white/50'}`}>{r.place}</span>
+      <span className="flex-1 truncate text-white">{r.name}{r.isMe ? ' (you)' : ''}</span>
+      <span className="text-[10px] text-white/40">L{levelForScore(r.score)}</span>
+      <span className="tabular-nums text-white font-bold">{r.score}</span>
+    </li>
+  );
+}
+
+function Leaderboard({ rows, me, loading, total }: { rows: Row[]; me: Standing | null; loading: boolean; total: number }) {
+  const [open, setOpen] = useState(false);
+  const [allRows, setAllRows] = useState<Row[] | null>(null);
+  const [allLoading, setAllLoading] = useState(false);
+  const top = rows.slice(0, 20);
+  const meInTop = top.some((r) => r.isMe);
+  const count = Math.max(total, me?.total ?? 0, rows.length);
+
+  // refresh the full list whenever the top list refreshes (e.g. after a run) while it's open
+  useEffect(() => {
+    if (open) void loadAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
+
+  async function loadAll() {
+    setAllLoading(true);
+    try {
+      const res = await fetch('/api/christmas/leaderboard?all=1', { cache: 'no-store' });
+      if (res.ok) setAllRows(((await res.json()).top ?? []) as Row[]);
+    } catch {
+      /* non-critical */
+    } finally {
+      setAllLoading(false);
+    }
+  }
+
+  function toggle() {
+    const next = !open;
+    setOpen(next);
+    if (next) void loadAll();
+  }
+
+  const rest = (allRows ?? []).filter((r) => r.place > 20);
+
   return (
     <Frame className="p-5">
       <div className="flex items-center gap-2 mb-4">
@@ -75,20 +121,35 @@ function Leaderboard({ rows, me, loading }: { rows: Row[]; me: Standing | null; 
         <p className="py-6 text-xs text-white/50 font-mono">No scores yet — be the first on the board.</p>
       ) : (
         <ol className="space-y-px">
-          {rows.map((r) => (
-            <li
-              key={r.place}
-              className={`flex items-center gap-3 px-3 py-2 text-xs font-mono ${
-                r.isMe ? 'bg-[#DC2626]/20 border border-[#EF4444]/50' : 'bg-white/[0.03] border border-transparent'
-              }`}
-            >
-              <span className={`w-6 text-right ${r.place <= 3 ? 'text-[#EF4444] font-bold' : 'text-white/50'}`}>{r.place}</span>
-              <span className="flex-1 truncate text-white">{r.name}{r.isMe ? ' (you)' : ''}</span>
-              <span className="tabular-nums text-white font-bold">{r.score}</span>
-            </li>
-          ))}
+          {top.map((r) => <LbRow key={r.place} r={r} />)}
         </ol>
       )}
+
+      {open && (
+        <div className="mt-3 border-t border-white/10 pt-3">
+          <div className="text-[10px] font-bold tracking-[0.25em] uppercase text-white/50 mb-2">All players</div>
+          {allLoading && !allRows ? (
+            <div className="py-4 flex justify-center"><Loader2 className="h-4 w-4 animate-spin text-white/50" /></div>
+          ) : rest.length === 0 ? (
+            <p className="text-[11px] font-mono text-white/40">Everyone on the board is already in the top 20.</p>
+          ) : (
+            <ol className="space-y-px max-h-80 overflow-y-auto pr-1">
+              {rest.map((r) => <LbRow key={r.place} r={r} />)}
+            </ol>
+          )}
+        </div>
+      )}
+
+      {count > 0 && (
+        <button
+          onClick={toggle}
+          aria-expanded={open}
+          className="mt-3 w-full text-[11px] font-mono uppercase tracking-widest text-white/70 hover:text-white border border-white/15 hover:border-white/40 py-2 transition-colors"
+        >
+          {open ? 'Show top 20 only' : `See all${count ? ` (${count} players)` : ''}`}
+        </button>
+      )}
+
       {me && !meInTop && (
         <p className="mt-4 text-[11px] font-mono text-white/60 border-t border-white/10 pt-3">
           Your best: <span className="text-white font-bold">{me.best}</span> · rank{' '}
@@ -327,6 +388,7 @@ export default function ChristmasGame({
   const [result, setResult] = useState<SavedResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
+  const [lbTotal, setLbTotal] = useState(0);
   const [standing, setStanding] = useState<Standing | null>(null);
   const [lbLoading, setLbLoading] = useState(false);
   const [redirectIn, setRedirectIn] = useState<number | null>(null);
@@ -365,6 +427,7 @@ export default function ChristmasGame({
       if (res.ok) {
         const d = await res.json();
         setRows(d.top ?? []);
+        setLbTotal(d.total ?? 0);
         setStanding(d.me ?? null);
       }
     } catch {
@@ -487,7 +550,7 @@ export default function ChristmasGame({
       ctx.fillStyle = 'rgba(255,255,255,0.55)';
       ctx.fillText(`TREES ${sim ? sim.cleared : 0}`, 20, 44);
       ctx.fillStyle = glow;
-      ctx.fillText(`LEVEL ${th.index + 1} · ${th.name}`, 20, 60);
+      ctx.fillText(`LEVEL ${th.index + 1}/${MAX_LEVEL} · ${th.name}`, 20, 60);
       ctx.textAlign = 'right';
       ctx.fillStyle = glow;
       ctx.fillText('CODE KOOTU · CHRISTMAS EDITION', WORLD_W - 20, GROUND_Y + 14);
@@ -755,9 +818,6 @@ export default function ChristmasGame({
                             {result.place ? <> · rank <span className="text-white font-bold">#{result.place}</span>{result.totalPlayers ? ` of ${result.totalPlayers}` : ''}</> : null}
                             {result.best !== null && result.best !== result.score ? <> · best {result.best}</> : null}
                           </p>
-                          {result.pendingReview && (
-                            <p className="text-[11px] font-mono text-[#fca5a5]">This run is held for review and won&apos;t appear on the leaderboard until approved.</p>
-                          )}
                           {redirectIn !== null ? (
                             <p className="text-[11px] font-mono text-white/60" aria-live="polite">Returning to Code Kootu in {redirectIn}s…</p>
                           ) : (
@@ -779,7 +839,7 @@ export default function ChristmasGame({
               </p>
             </div>
 
-            <Leaderboard rows={rows} me={standing} loading={lbLoading} />
+            <Leaderboard rows={rows} me={standing} loading={lbLoading} total={lbTotal} />
           </div>
         )}
 

@@ -7,8 +7,6 @@
  */
 import { randomInt, randomUUID } from 'node:crypto';
 import {
-  BOT_MAX_STDEV_TICKS,
-  BOT_MIN_SAMPLES,
   ENGINE_VERSION,
   MAX_TICKS,
   replayRun,
@@ -74,9 +72,9 @@ function board() {
   return [...best.values()].sort((a, b) => b.score - a.score || a.at - b.at);
 }
 
-export function mockLeaderboard() {
+export function mockLeaderboard(showAll = false) {
   const all = board();
-  const top = all.slice(0, 20).map((r, i) => ({
+  const top = all.slice(0, showAll ? 1000 : 20).map((r, i) => ({
     place: i + 1,
     name: r.name,
     score: r.score,
@@ -85,7 +83,7 @@ export function mockLeaderboard() {
   }));
   const idx = all.findIndex((r) => r.userId === MOCK_USER.id);
   const me = idx >= 0 ? { best: all[idx].score, place: idx + 1, total: all.length } : null;
-  return { top, me };
+  return { top, total: all.length, me };
 }
 
 export function mockFinish(sessionId: string, endTick: number, jumps: number[]) {
@@ -106,12 +104,8 @@ export function mockFinish(sessionId: string, endTick: number, jumps: number[]) 
     return { status: 422, body: { ok: false, error: 'run_rejected' } };
   }
 
-  const flagged =
-    replay.leadSamples >= BOT_MIN_SAMPLES && replay.leadStdev !== null && replay.leadStdev < BOT_MAX_STDEV_TICKS;
   sess.status = 'finished';
-  if (!flagged) {
-    s.scores.push({ userId: MOCK_USER.id, name: s.profile?.displayName ?? 'Dev Player', score: replay.score, at: Date.now() });
-  }
+  s.scores.push({ userId: MOCK_USER.id, name: s.profile?.displayName ?? 'Dev Player', score: replay.score, at: Date.now() });
   const lb = mockLeaderboard();
   return {
     status: 200,
@@ -119,7 +113,6 @@ export function mockFinish(sessionId: string, endTick: number, jumps: number[]) 
       ok: true,
       score: replay.score,
       treesCleared: replay.cleared,
-      pendingReview: flagged,
       best: lb.me?.best ?? null,
       place: lb.me?.place ?? null,
       totalPlayers: lb.me?.total ?? null,

@@ -7,7 +7,7 @@
  * identical results. Bump ENGINE_VERSION on ANY change to the rules below.
  */
 
-export const ENGINE_VERSION = 2; // v2: faster speed ramp, earlier clusters, tighter + shrinking gaps, taller trees
+export const ENGINE_VERSION = 3; // v3: 20 levels, speed keeps climbing past 15, harder clusters/gaps/trees per level
 export const TICK_RATE = 60;
 export const MAX_TICKS = 36000; // 10 minutes hard cap per run
 
@@ -36,6 +36,23 @@ export interface Tree {
   kind: number; // cosmetic variant 0..2
 }
 
+/**
+ * Level thresholds (score at which each level starts). 20 levels.
+ * Shared by the engine (difficulty) and the renderer (themes / HUD).
+ */
+export const LEVEL_AT = [
+  0, 100, 250, 450, 700, 1000, 1350, 1750, 2200, 2700,
+  3300, 4000, 4800, 5700, 6700, 7800, 9000, 10300, 11700, 13200,
+];
+export const MAX_LEVEL = LEVEL_AT.length;
+
+/** 1-based level for a score. */
+export function levelForScore(score: number): number {
+  let l = 1;
+  for (let i = 1; i < LEVEL_AT.length; i++) if (score >= LEVEL_AT[i]) l = i + 1;
+  return l;
+}
+
 /** mulberry32 — integer-only PRNG, identical everywhere. */
 function makeRng(seed: number) {
   let a = seed >>> 0;
@@ -50,8 +67,10 @@ function makeRng(seed: number) {
 
 /** Scroll speed (px per tick) as a function of distance travelled. */
 export function speedAt(dist: number): number {
-  const s = 6.4 + dist / 3200;
-  return s > 15 ? 15 : s;
+  // fast ramp to 15, then a slow climb that keeps pushing until 21
+  if (dist <= 27200) return 6.4 + dist / 3200;
+  const s = 15 + (dist - 27200) / 45000;
+  return s > 21 ? 21 : s;
 }
 
 /** How many horizontal px Santa stays above height `hgt` during one jump at speed s. */
@@ -161,17 +180,21 @@ export class Sim {
     // difficulty progress 0..1 over the first 60k px (pure arithmetic => deterministic)
     const prog = x0 >= 60000 ? 1 : x0 / 60000;
 
-    // choose cluster size, harder as distance grows
+    // level difficulty 0..1 (level 1 => 0, level 20 => 1); integer-derived => deterministic
+    const lvl = levelForScore(this.score);
+    const d = (lvl - 1) / (MAX_LEVEL - 1);
+
+    // choose cluster size, harder as distance and level grow
     let count = 1;
     const roll = r();
-    if (x0 > 2000 && roll < 0.3) count = 2;
-    if (x0 > 9000 && roll < 0.14) count = 3;
+    if (x0 > 2000 && roll < 0.3 + 0.18 * d) count = 2;
+    if (x0 > 9000 && roll < 0.14 + 0.18 * d) count = 3;
 
     const heights: number[] = [];
     const widths: number[] = [];
     const gaps: number[] = [];
     for (let i = 0; i < count; i++) {
-      heights.push(34 + Math.floor(r() * (49 + Math.floor(prog * 12)))); // 34..82, up to 94 late
+      heights.push(34 + Math.floor(r() * (49 + Math.floor(prog * 12) + Math.floor(d * 10)))); // 34..82, up to 104 at L20
       widths.push(26 + Math.floor(r() * 17)); // 26..42
       gaps.push(16 + Math.floor(r() * 18)); // 16..33 inside cluster
     }
@@ -203,7 +226,7 @@ export class Sim {
 
     // Minimum gap stays above one full jump cycle (~air px) minus the cluster, so every
     // layout is still clearable; the random spread shrinks as the run gets longer.
-    const spread = (air * 0.95 + 160) * (1 - 0.55 * prog);
+    const spread = (air * 0.95 + 160) * (1 - 0.55 * prog) * (1 - 0.2 * d);
     const gap = Math.floor(air * 0.88 + 60 + r() * spread);
     this.genX = x + gap;
   }
