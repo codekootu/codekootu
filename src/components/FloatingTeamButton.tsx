@@ -7,8 +7,8 @@ import { Users, Rocket } from 'lucide-react';
 export default function FloatingTeamButton() {
   const pathname = usePathname();
 
-  // Hide on /members and anywhere inside the /team workbench routes
-  if (pathname === '/members' || pathname?.startsWith('/team')) return null;
+  // Hide on /members, the /team workbench routes and the Christmas game
+  if (pathname === '/members' || pathname?.startsWith('/team') || pathname?.startsWith('/christmas-game')) return null;
 
   const base =
     'flex items-center gap-3 bg-[#0a0e12]/90 border border-[#dfe7e0]/20 px-5 py-3 rounded-full text-[#dfe7e0] text-[11px] font-medium tracking-[0.15em] uppercase backdrop-blur-md shadow-2xl shadow-black/50 transition-all duration-500 hover:border-[#e0231c] hover:bg-[#e0231c]/10 hover:text-[#e0231c] hover:-translate-y-1';

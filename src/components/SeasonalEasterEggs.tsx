@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ChristmasGameButton from '@/components/christmas/ChristmasGameButton';
 
-type Kind = 'snow' | 'petals' | 'hearts' | 'stars' | 'diyas' | 'fireworks' | 'leaves';
+type Kind = 'petals' | 'hearts' | 'stars' | 'diyas' | 'fireworks' | 'leaves';
 interface Festival { key: string; name: string; emoji: string; color: string; kind: Kind }
 
 // One festival per month, repeats EVERY year automatically.
@@ -11,7 +11,6 @@ function getActiveFestival(d = new Date()): Festival | null {
   const m = d.getMonth() + 1;
   const day = d.getDate();
   switch (m) {
-    case 12: return { key: 'christmas', name: 'Christmas', emoji: '🎄', color: '#e0231c', kind: 'snow' };
     case 1:  return day <= 20 ? { key: 'newyear', name: 'New Year', emoji: '🎆', color: '#f1c40f', kind: 'fireworks' } : null;
     case 2:  return { key: 'valentine', name: "Valentine's", emoji: '💖', color: '#e91e63', kind: 'hearts' };
     case 3:  return { key: 'holi', name: 'Holi', emoji: '🌈', color: '#9b59b6', kind: 'petals' };
@@ -33,10 +32,12 @@ export default function SeasonalEasterEggs() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [festival, setFestival] = useState<Festival | null>(null);
   const [reduced, setReduced] = useState(false);
+  const [december, setDecember] = useState(false);
 
   useEffect(() => {
     const f = getActiveFestival();
     setFestival(f);
+    setDecember(new Date().getMonth() === 11);
     setReduced(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
   }, []);
 
@@ -67,12 +68,6 @@ export default function SeasonalEasterEggs() {
     const spawn = (): P => {
       const base = { rot: r() * 6.28, rotSpeed: (r() - 0.5) * 0.06 };
       switch (kind) {
-        case 'snow': {
-          const red = r() < 0.12; // red flakes here and there
-          return { ...base, x: r() * w, y: -10, vx: (r() - 0.5) * 0.8, vy: 0.6 + r() * 1.4,
-            size: red ? 2.5 + r() * 2.5 : 1.5 + r() * 3.5, opacity: 0.4 + r() * 0.5,
-            color: red ? '#ff3b30' : '#ffffff', red };
-        }
         case 'hearts':
           return { ...base, x: r() * w, y: h + 15, vx: (r() - 0.5), vy: -(0.6 + r() * 1.6),
             size: 6 + r() * 10, opacity: 0.3 + r() * 0.5, color: pick(['#e91e63', '#ff80ab', '#f06292']) };
@@ -112,14 +107,13 @@ export default function SeasonalEasterEggs() {
       }
       particles = particles.filter((p) => {
         p.x += p.vx; p.y += p.vy; p.rot += p.rotSpeed;
-        if (kind === 'snow') p.vx += Math.sin(frame * 0.02 + p.y * 0.01) * 0.015;
         if (kind === 'fireworks') p.vy += 0.03;
         if (p.life !== undefined) { p.life--; p.opacity = Math.max(0, p.life / (p.maxLife || 90)); if (p.life <= 0) return false; }
         if (kind === 'hearts' ? p.y < -30 : p.y > h + 30) return false;
         if (p.x < -40 || p.x > w + 40) return false;
 
         ctx.save(); ctx.globalAlpha = p.opacity; ctx.fillStyle = p.color;
-        if (kind === 'snow' || kind === 'fireworks') {
+        if (kind === 'fireworks') {
           ctx.shadowBlur = p.red ? 8 : 5; ctx.shadowColor = p.color;
           ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 6.28); ctx.fill();
         } else if (kind === 'petals') {
@@ -149,13 +143,15 @@ export default function SeasonalEasterEggs() {
     };
   }, [festival, reduced]);
 
-  if (!festival) return null;
+  if (!festival && !december) return null;
 
   return (
     <>
-      <canvas ref={canvasRef} aria-hidden="true" className="fixed inset-0 pointer-events-none" style={{ zIndex: 9990 }} />
-      {/* December: the old on/off toggle is replaced by a floating link to the game */}
-      {festival.key === 'christmas' && <ChristmasGameButton />}
+      {festival && (
+        <canvas ref={canvasRef} aria-hidden="true" className="fixed inset-0 pointer-events-none" style={{ zIndex: 9990 }} />
+      )}
+      {/* December: floating link to the Christmas game (no snow) */}
+      {december && <ChristmasGameButton />}
     </>
   );
 }

@@ -7,7 +7,7 @@
  * identical results. Bump ENGINE_VERSION on ANY change to the rules below.
  */
 
-export const ENGINE_VERSION = 1;
+export const ENGINE_VERSION = 2; // v2: faster speed ramp, earlier clusters, tighter + shrinking gaps, taller trees
 export const TICK_RATE = 60;
 export const MAX_TICKS = 36000; // 10 minutes hard cap per run
 
@@ -50,8 +50,8 @@ function makeRng(seed: number) {
 
 /** Scroll speed (px per tick) as a function of distance travelled. */
 export function speedAt(dist: number): number {
-  const s = 6.2 + dist / 5000;
-  return s > 14 ? 14 : s;
+  const s = 6.4 + dist / 3200;
+  return s > 15 ? 15 : s;
 }
 
 /** How many horizontal px Santa stays above height `hgt` during one jump at speed s. */
@@ -158,17 +158,20 @@ export class Sim {
     const s = speedAt(x0);
     const air = AIR_TICKS * s;
 
+    // difficulty progress 0..1 over the first 60k px (pure arithmetic => deterministic)
+    const prog = x0 >= 60000 ? 1 : x0 / 60000;
+
     // choose cluster size, harder as distance grows
     let count = 1;
     const roll = r();
-    if (x0 > 3000 && roll < 0.28) count = 2;
-    if (x0 > 14000 && roll < 0.12) count = 3;
+    if (x0 > 2000 && roll < 0.3) count = 2;
+    if (x0 > 9000 && roll < 0.14) count = 3;
 
     const heights: number[] = [];
     const widths: number[] = [];
     const gaps: number[] = [];
     for (let i = 0; i < count; i++) {
-      heights.push(34 + Math.floor(r() * 49)); // 34..82
+      heights.push(34 + Math.floor(r() * (49 + Math.floor(prog * 12)))); // 34..82, up to 94 late
       widths.push(26 + Math.floor(r() * 17)); // 26..42
       gaps.push(16 + Math.floor(r() * 18)); // 16..33 inside cluster
     }
@@ -198,7 +201,10 @@ export class Sim {
       x += widths[i];
     }
 
-    const gap = Math.floor(air * 0.95 + 110 + r() * (air * 0.95 + 160));
+    // Minimum gap stays above one full jump cycle (~air px) minus the cluster, so every
+    // layout is still clearable; the random spread shrinks as the run gets longer.
+    const spread = (air * 0.95 + 160) * (1 - 0.55 * prog);
+    const gap = Math.floor(air * 0.88 + 60 + r() * spread);
     this.genX = x + gap;
   }
 }

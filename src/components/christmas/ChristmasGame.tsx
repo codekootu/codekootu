@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Loader2, Lock, LogOut, Snowflake, Trophy } from 
 import { createClient } from '@/lib/supabase/client';
 import { MAX_TICKS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y } from '@/lib/christmas/engine';
 import { validateName, validatePhone } from '@/lib/christmas/validation';
-import { drawBackdrop, drawSanta, drawTree, makeFlakes, type Flake } from './sprites';
+import { drawBackdrop, drawSanta, drawTree, makeFlakes, themeAt, type Flake } from './sprites';
 
 type Phase = 'gate' | 'profile' | 'ready' | 'starting' | 'countdown' | 'playing' | 'saving' | 'saved' | 'error';
 
@@ -339,6 +339,8 @@ export default function ChristmasGame({
   const jumpBufRef = useRef(0);
   const flakesRef = useRef<Flake[]>([]);
   const countRef = useRef(3);
+  const stageRef = useRef(0);
+  const toastRef = useRef<{ text: string; from: number }>({ text: '', from: -1e9 });
   const pendingSubmitRef = useRef<{ sessionId: string; endTick: number; jumps: number[] } | null>(null);
 
   useEffect(() => {
@@ -436,39 +438,69 @@ export default function ChristmasGame({
         }
       }
 
-      // draw
+      // draw — the palette follows the score (see themeAt in sprites.ts)
       const animateSnow = true;
       const dist = sim ? sim.dist : 0;
-      drawBackdrop(ctx, dist, flakesRef.current, animateSnow);
+      const sc = sim ? sim.score : 0;
+      const th = themeAt(sc);
+      const tk = sim ? sim.tick : Math.floor(now / 16);
+      if (sim && sim.tick < 2) stageRef.current = 0;
+      if (th.index > stageRef.current) {
+        stageRef.current = th.index;
+        toastRef.current = { text: `LEVEL ${th.index + 1} · ${th.name}`, from: now };
+      }
+
+      drawBackdrop(ctx, dist, flakesRef.current, animateSnow, th, tk, sim ? sim.speed : 0);
       if (sim) {
         for (const t of sim.trees) {
           const sx = t.x - sim.dist;
           if (sx > WORLD_W + 40) break;
           if (sx + t.w < -40) continue;
-          drawTree(ctx, sx, t);
+          drawTree(ctx, sx, t, th, tk);
         }
-        drawSanta(ctx, sim.hgt, sim.grounded, sim.tick);
+        drawSanta(ctx, sim.hgt, sim.grounded, sim.tick, th);
         if (sim.dead) {
           ctx.fillStyle = 'rgba(220,38,38,0.25)';
           ctx.fillRect(0, 0, WORLD_W, WORLD_H);
         }
       } else {
-        drawSanta(ctx, 0, true, Math.floor(now / 16));
+        drawSanta(ctx, 0, true, tk, th);
       }
 
       // HUD
+      const glow = `rgb(${th.accent[0] | 0},${th.accent[1] | 0},${th.accent[2] | 0})`;
       ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+      ctx.save();
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 14;
       ctx.font = 'bold 20px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillStyle = '#FFFFFF';
-      ctx.textAlign = 'left';
-      const sc = sim ? sim.score : 0;
       ctx.fillText(`SCORE ${String(sc).padStart(4, '0')}`, 20, 16);
+      ctx.restore();
       ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
       ctx.fillText(`TREES ${sim ? sim.cleared : 0}`, 20, 44);
+      ctx.fillStyle = glow;
+      ctx.fillText(`LEVEL ${th.index + 1} · ${th.name}`, 20, 60);
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#EF4444';
+      ctx.fillStyle = glow;
       ctx.fillText('CODE KOOTU · CHRISTMAS EDITION', WORLD_W - 20, GROUND_Y + 14);
+
+      // level-up toast
+      const age = now - toastRef.current.from;
+      if (age >= 0 && age < 2200) {
+        const a = age < 300 ? age / 300 : age > 1700 ? 1 - (age - 1700) / 500 : 1;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, a);
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 28px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.shadowColor = glow;
+        ctx.shadowBlur = 24;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(toastRef.current.text, WORLD_W / 2, 110 - Math.min(10, age / 40));
+        ctx.restore();
+      }
       ctx.textAlign = 'center';
       if (phaseRef.current === 'countdown') {
         ctx.font = 'bold 96px ui-monospace, SFMono-Regular, Menlo, monospace';
