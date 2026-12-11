@@ -24,6 +24,11 @@ export const JUMP_V = 12.6;
 
 export const MAX_JUMPS = 3000;
 
+// Bot heuristic: a human's jump timing (measured in ticks before the tree) is never this uniform.
+// Shared by the finish route and the dev mock so both flag runs identically.
+export const BOT_MIN_SAMPLES = 30;
+export const BOT_MAX_STDEV_TICKS = 3.0;
+
 export interface Tree {
   x: number; // world-space left edge of hitbox
   w: number; // hitbox width

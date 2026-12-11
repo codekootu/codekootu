@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import ChristmasGameButton from '@/components/christmas/ChristmasGameButton';
 
 type Kind = 'snow' | 'petals' | 'hearts' | 'stars' | 'diyas' | 'fireworks' | 'leaves';
 interface Festival { key: string; name: string; emoji: string; color: string; kind: Kind }
@@ -31,37 +32,20 @@ interface P {
 export default function SeasonalEasterEggs() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [festival, setFestival] = useState<Festival | null>(null);
-  const [enabled, setEnabled] = useState(true);
   const [reduced, setReduced] = useState(false);
-
-  // Per festival AND year so the toggle resets each season
-  const storageKey = festival ? `ck-festive-${festival.key}-${new Date().getFullYear()}` : '';
 
   useEffect(() => {
     const f = getActiveFestival();
     setFestival(f);
     setReduced(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
-    if (f) {
-      try {
-        if (localStorage.getItem(`ck-festive-${f.key}-${new Date().getFullYear()}`) === 'off') setEnabled(false);
-      } catch { /* storage blocked — ignore */ }
-    }
   }, []);
-
-  const toggle = useCallback(() => {
-    setEnabled((prev) => {
-      const next = !prev;
-      try { if (storageKey) localStorage.setItem(storageKey, next ? 'on' : 'off'); } catch { /* ignore */ }
-      return next;
-    });
-  }, [storageKey]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !festival) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    if (!enabled || reduced) { ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
+    if (reduced) { ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     let w = window.innerWidth, h = window.innerHeight;
@@ -163,30 +147,15 @@ export default function SeasonalEasterEggs() {
       document.removeEventListener('visibilitychange', vis);
       ctx.clearRect(0, 0, w, h);
     };
-  }, [festival, enabled, reduced]);
+  }, [festival, reduced]);
 
   if (!festival) return null;
 
   return (
     <>
       <canvas ref={canvasRef} aria-hidden="true" className="fixed inset-0 pointer-events-none" style={{ zIndex: 9990 }} />
-      <button
-        onClick={toggle}
-        aria-pressed={enabled}
-        aria-label={`${enabled ? 'Turn off' : 'Turn on'} ${festival.name} effects`}
-        title={`${festival.name} effects: ${enabled ? 'on' : 'off'}`}
-        className="fixed bottom-6 left-6 flex items-center gap-2 px-3 py-2 rounded-full text-[11px] font-mono backdrop-blur-md transition-all"
-        style={{
-          zIndex: 99990,
-          background: 'rgba(10,14,18,0.85)',
-          border: `1px solid ${festival.color}55`,
-          color: enabled ? festival.color : '#78837c',
-          boxShadow: enabled ? `0 0 14px ${festival.color}33` : 'none',
-        }}
-      >
-        <span>{festival.emoji}</span>
-        <span>{enabled ? 'ON' : 'OFF'}</span>
-      </button>
+      {/* December: the old on/off toggle is replaced by a floating link to the game */}
+      {festival.key === 'christmas' && <ChristmasGameButton />}
     </>
   );
 }

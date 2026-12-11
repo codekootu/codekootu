@@ -7,7 +7,9 @@ export async function GET(request: Request) {
   const code = searchParams.get('code');
   const token_hash = searchParams.get('token_hash');
   const type = searchParams.get('type');
-  const next = searchParams.get('next') ?? '/portal/dashboard';
+  const rawNext = searchParams.get('next') ?? '/portal/dashboard';
+  // Only allow same-site relative paths (blocks "//evil.com" and "@evil.com" style redirects)
+  const next = /^\/(?![\/\\])[^\s]*$/.test(rawNext) ? rawNext : '/portal/dashboard';
 
   const cookieStore = cookies();
   const response = NextResponse.redirect(`${origin}${next}`);

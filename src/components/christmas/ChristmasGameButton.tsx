@@ -1,13 +1,18 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Snowflake, TreePine } from 'lucide-react';
 
 /**
- * Fixed call-to-action on the home page. A plain <Link>: signed-in players land
+ * Fixed call-to-action (bottom-left, every page except the game itself). A plain <Link>: signed-in players land
  * straight in the game, signed-out visitors land on the game's sign-in gate.
  */
 export default function ChristmasGameButton() {
+  const pathname = usePathname();
+  // Already on the game page — no need to link to it
+  if (pathname?.startsWith('/christmas-game')) return null;
+
   return (
     <Link
       href="/christmas-game"

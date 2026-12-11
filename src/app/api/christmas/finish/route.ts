@@ -1,15 +1,18 @@
 import type { NextRequest } from 'next/server';
 import { assertSameOrigin, json, readJson, requireUser } from '@/lib/christmas/api-guard';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { ENGINE_VERSION, MAX_JUMPS, MAX_TICKS, replayRun } from '@/lib/christmas/engine';
+import {
+  BOT_MAX_STDEV_TICKS,
+  BOT_MIN_SAMPLES,
+  ENGINE_VERSION,
+  MAX_JUMPS,
+  MAX_TICKS,
+  replayRun,
+} from '@/lib/christmas/engine';
 import { UUID_RE } from '@/lib/christmas/validation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-// Heuristic: a human's jump timing (measured in ticks before the tree) is never this uniform.
-const BOT_MIN_SAMPLES = 30;
-const BOT_MAX_STDEV_TICKS = 3.0;
 
 /**
  * Finish a run. The body carries ONLY the recorded input (jump ticks) and the tick the
