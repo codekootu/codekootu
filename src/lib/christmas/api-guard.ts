@@ -35,13 +35,37 @@ export function assertSameOrigin(req: NextRequest): NextResponse | null {
 }
 
 /** Read a JSON body with a hard size cap. */
-export async function readJson(req: NextRequest, maxBytes = 64 * 1024): Promise<unknown | null> {
-  const raw = await req.text();
-  if (raw.length > maxBytes) return null;
+export async function readJson(req: Request, maxBytes = 64 * 1024): Promise<unknown | null> {
+  const declaredLength = Number(req.headers.get('content-length') ?? 0);
+  if (declaredLength > maxBytes) return null;
+
+  const reader = req.body?.getReader();
+  if (!reader) return null;
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
   try {
-    return JSON.parse(raw);
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return null;
+  } finally {
+    reader.releaseLock();
   }
 }
 

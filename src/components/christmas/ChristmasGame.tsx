@@ -335,6 +335,7 @@ export default function ChristmasGame({
   const phaseRef = useRef<Phase>(phase);
   const simRef = useRef<Sim | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  const startLockRef = useRef(false);
   const jumpsRef = useRef<number[]>([]);
   const jumpBufRef = useRef(0);
   const flakesRef = useRef<Flake[]>([]);
@@ -396,6 +397,7 @@ export default function ChristmasGame({
     let last = performance.now();
     let acc = 0;
     let wasPlaying = false;
+    let lastRender = 0;
 
     const finish = (sim: Sim) => {
       const sessionId = sessionIdRef.current;
@@ -407,10 +409,13 @@ export default function ChristmasGame({
 
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
+      const ph = phaseRef.current;
+      // Keep the decorative idle canvas light; gameplay simulation/rendering remains full-rate.
+      if (ph !== 'playing' && now - lastRender < 1000 / 24) return;
+      lastRender = now;
       const dt = Math.min(now - last, 100);
       last = now;
       const sim = simRef.current;
-      const ph = phaseRef.current;
 
       if (ph === 'playing' && sim && !sim.dead) {
         if (!wasPlaying) {
@@ -535,12 +540,16 @@ export default function ChristmasGame({
 
   /* ---- run lifecycle ---- */
   async function startRun() {
+    if (startLockRef.current) return;
+    startLockRef.current = true;
     setErrorMsg(null);
     setResult(null);
     setRedirectIn(null);
+    phaseRef.current = 'starting';
     setPhase('starting');
     try {
       const res = await fetch('/api/christmas/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      startLockRef.current = false;
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setErrorMsg(
@@ -574,7 +583,9 @@ export default function ChristmasGame({
         }
       }, 800);
     } catch {
+      startLockRef.current = false;
       setErrorMsg('Network error. Please try again.');
+      phaseRef.current = 'error';
       setPhase('error');
     }
   }

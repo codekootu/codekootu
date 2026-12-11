@@ -2,11 +2,20 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 export async function middleware(request: NextRequest) {
-  let response = NextResponse.next({
-    request: {
-      headers: request.headers,
-    },
-  });
+  const { pathname } = request.nextUrl;
+
+  // Public pages and API routes perform their own authorization where needed.
+  // Avoid a network round-trip to Supabase on every public request.
+  if (
+    pathname === '/login' ||
+    pathname === '/team/login' ||
+    pathname.startsWith('/auth') ||
+    (!pathname.startsWith('/team') && !pathname.startsWith('/portal'))
+  ) {
+    return NextResponse.next();
+  }
+
+  let response = NextResponse.next({ request: { headers: request.headers } });
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -18,47 +27,27 @@ export async function middleware(request: NextRequest) {
         },
         set(name: string, value: string, options: CookieOptions) {
           request.cookies.set({ name, value, ...options });
-          response = NextResponse.next({
-            request: { headers: request.headers },
-          });
+          response = NextResponse.next({ request: { headers: request.headers } });
           response.cookies.set({ name, value, ...options });
         },
         remove(name: string, options: CookieOptions) {
           request.cookies.set({ name, value: '', ...options });
-          response = NextResponse.next({
-            request: { headers: request.headers },
-          });
+          response = NextResponse.next({ request: { headers: request.headers } });
           response.cookies.set({ name, value: '', ...options });
         },
       },
     }
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getUser() validates the JWT with Supabase Auth; never trust cookie contents alone.
+  const { data: { user } } = await supabase.auth.getUser();
 
-  const { pathname } = request.nextUrl;
-
-  // 1. Whitelist auth endpoints and login pages
-  if (
-    pathname === '/login' ||
-    pathname === '/team/login' ||
-    pathname.startsWith('/auth')
-  ) {
-    return response;
-  }
-
-  // 2. Protect Team Workbench routes (/team/* except /team/login)
   if (pathname.startsWith('/team') && !user) {
-    const redirectUrl = new URL('/team/login', request.url);
-    return NextResponse.redirect(redirectUrl);
+    return NextResponse.redirect(new URL('/team/login', request.url));
   }
 
-  // 3. Protect Public Contributor Portal routes (/portal/*)
   if (pathname.startsWith('/portal') && !user) {
-    const redirectUrl = new URL('/login', request.url);
-    return NextResponse.redirect(redirectUrl);
+    return NextResponse.redirect(new URL('/login', request.url));
   }
 
   return response;
