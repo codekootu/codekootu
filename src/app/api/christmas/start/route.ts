@@ -2,7 +2,6 @@ import type { NextRequest } from 'next/server';
 import { assertSameOrigin, json, requireUser } from '@/lib/christmas/api-guard';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { ENGINE_VERSION, MAX_TICKS } from '@/lib/christmas/engine';
-import { isDevMock, mockStart } from '@/lib/christmas/dev-mock';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,11 +10,6 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest) {
   const blocked = assertSameOrigin(req);
   if (blocked) return blocked;
-
-  if (isDevMock()) {
-    const r = mockStart();
-    return json(r.body, r.status);
-  }
 
   const { user } = await requireUser();
   if (!user) return json({ error: 'unauthorized' }, 401);

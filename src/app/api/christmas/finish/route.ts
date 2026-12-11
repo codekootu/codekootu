@@ -1,19 +1,15 @@
 import type { NextRequest } from 'next/server';
 import { assertSameOrigin, json, readJson, requireUser } from '@/lib/christmas/api-guard';
 import { createAdminClient } from '@/lib/supabase/admin';
-import {
-  BOT_MAX_STDEV_TICKS,
-  BOT_MIN_SAMPLES,
-  ENGINE_VERSION,
-  MAX_JUMPS,
-  MAX_TICKS,
-  replayRun,
-} from '@/lib/christmas/engine';
-import { MOCK_USER, isDevMock, mockFinish } from '@/lib/christmas/dev-mock';
+import { ENGINE_VERSION, MAX_JUMPS, MAX_TICKS, replayRun } from '@/lib/christmas/engine';
 import { UUID_RE } from '@/lib/christmas/validation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+// Heuristic: a human's jump timing (measured in ticks before the tree) is never this uniform.
+const BOT_MIN_SAMPLES = 30;
+const BOT_MAX_STDEV_TICKS = 3.0;
 
 /**
  * Finish a run. The body carries ONLY the recorded input (jump ticks) and the tick the
@@ -24,8 +20,7 @@ export async function POST(req: NextRequest) {
   const blocked = assertSameOrigin(req);
   if (blocked) return blocked;
 
-  const mock = isDevMock();
-  const { supabase, user } = mock ? { supabase: null, user: MOCK_USER } : await requireUser();
+  const { supabase, user } = await requireUser();
   if (!user) return json({ error: 'unauthorized' }, 401);
 
   const body = (await readJson(req)) as {
@@ -42,11 +37,6 @@ export async function POST(req: NextRequest) {
   }
   if (!Array.isArray(jumps) || jumps.length > MAX_JUMPS || !jumps.every((j) => typeof j === 'number')) {
     return json({ error: 'bad_request' }, 400);
-  }
-
-  if (mock) {
-    const r = mockFinish(sessionId, endTick, jumps as number[]);
-    return json(r.body, r.status);
   }
 
   const admin = createAdminClient();
@@ -118,7 +108,7 @@ export async function POST(req: NextRequest) {
     return json({ ok: false, error: 'run_rejected' }, 422);
   }
 
-  const { data: standing } = await supabase!.rpc('christmas_my_standing');
+  const { data: standing } = await supabase.rpc('christmas_my_standing');
   const s = Array.isArray(standing) ? standing[0] : standing;
 
   return json({

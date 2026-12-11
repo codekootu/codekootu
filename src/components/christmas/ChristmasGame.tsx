@@ -312,21 +312,12 @@ function ProfileForm({
 export default function ChristmasGame({
   sessionEmail,
   initialProfile,
-  devMock = false,
 }: {
   sessionEmail: string | null;
   initialProfile: Profile | null;
-  devMock?: boolean;
 }) {
   const router = useRouter();
-  // In dev-mock mode Supabase env vars may be missing; never let that crash the page.
-  const supabase = useMemo(() => {
-    try {
-      return createClient();
-    } catch {
-      return null;
-    }
-  }, []);
+  const supabase = useMemo(() => createClient(), []);
 
   const [profile, setProfile] = useState<Profile | null>(initialProfile);
   const [phase, setPhase] = useState<Phase>(() => (!sessionEmail ? 'gate' : initialProfile ? 'ready' : 'profile'));
@@ -603,7 +594,7 @@ export default function ChristmasGame({
   }, [phase, redirectIn, router]);
 
   async function signOut() {
-    await supabase?.auth.signOut();
+    await supabase.auth.signOut();
     router.refresh();
   }
 
@@ -632,7 +623,7 @@ export default function ChristmasGame({
           <span className="hidden sm:inline text-[10px] font-bold tracking-[0.3em] uppercase text-[#EF4444]">Christmas Edition</span>
           <nav className="ml-auto flex items-center gap-2 sm:gap-3 text-[10px] font-bold tracking-[0.18em] uppercase">
             <Link href="/" className="inline-flex items-center gap-1.5 text-white/70 hover:text-white"><ArrowLeft className="h-3.5 w-3.5" /> Code Kootu</Link>
-            {sessionEmail && !devMock && (
+            {sessionEmail && (
               <>
                 <Link href="/portal/dashboard" className="hidden sm:inline text-white/70 hover:text-white">Dashboard</Link>
                 <button onClick={signOut} className="inline-flex items-center gap-1.5 text-white/50 hover:text-[#EF4444]" title="Sign out"><LogOut className="h-3.5 w-3.5" /><span className="hidden sm:inline">Sign out</span></button>
@@ -641,12 +632,6 @@ export default function ChristmasGame({
           </nav>
         </div>
       </header>
-
-      {devMock && (
-        <div className="relative z-10 bg-[#DC2626] text-white text-center text-[11px] font-bold tracking-[0.2em] uppercase py-1.5">
-          Dev mock mode — no Supabase · data resets on server restart
-        </div>
-      )}
 
       <main className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-12">
         <div className="mb-8 text-center">

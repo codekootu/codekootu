@@ -276,7 +276,3 @@ export function replayRun(seed: number, jumps: number[], claimedEndTick: number)
     leadSamples: leads.length,
   };
 }
-
-// Human-variance heuristic thresholds (shared by the real route and the dev mock).
-export const BOT_MIN_SAMPLES = 30;
-export const BOT_MAX_STDEV_TICKS = 3.0;

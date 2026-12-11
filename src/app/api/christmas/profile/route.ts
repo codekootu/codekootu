@@ -1,7 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { assertSameOrigin, json, readJson, requireUser } from '@/lib/christmas/api-guard';
 import { validateName, validatePhone } from '@/lib/christmas/validation';
-import { MOCK_USER, isDevMock, mockSaveProfile } from '@/lib/christmas/dev-mock';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,8 +10,7 @@ export async function POST(req: NextRequest) {
   const blocked = assertSameOrigin(req);
   if (blocked) return blocked;
 
-  const mock = isDevMock();
-  const { supabase, user } = mock ? { supabase: null, user: MOCK_USER } : await requireUser();
+  const { supabase, user } = await requireUser();
   if (!user) return json({ error: 'unauthorized' }, 401);
 
   const body = (await readJson(req)) as { displayName?: unknown; phone?: unknown } | null;
@@ -23,13 +21,8 @@ export async function POST(req: NextRequest) {
   if (!name.ok) return json({ error: 'invalid', field: 'displayName', message: name.error }, 422);
   if (!phone.ok) return json({ error: 'invalid', field: 'phone', message: phone.error }, 422);
 
-  if (mock) {
-    mockSaveProfile(name.value, phone.value);
-    return json({ ok: true, displayName: name.value, phone: phone.value });
-  }
-
   // Uses the player's own JWT => RLS + the identity trigger apply.
-  const { error } = await supabase!.from('game_profiles').upsert(
+  const { error } = await supabase.from('game_profiles').upsert(
     {
       user_id: user.id,
       email: user.email,

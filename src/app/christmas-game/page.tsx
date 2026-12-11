@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
 import ChristmasGame from '@/components/christmas/ChristmasGame';
-import { MOCK_USER, isDevMock, mockGetProfile } from '@/lib/christmas/dev-mock';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,10 +11,6 @@ export const metadata: Metadata = {
 };
 
 export default async function ChristmasGamePage() {
-  if (isDevMock()) {
-    return <ChristmasGame sessionEmail={MOCK_USER.email} initialProfile={mockGetProfile()} devMock />;
-  }
-
   const supabase = createClient();
   const {
     data: { user },

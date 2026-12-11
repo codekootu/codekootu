@@ -1,13 +1,10 @@
 import { json, requireUser } from '@/lib/christmas/api-guard';
-import { isDevMock, mockLeaderboard } from '@/lib/christmas/dev-mock';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** Top 20 (best run per player; ties broken by earliest timestamp). No emails/phones. */
 export async function GET() {
-  if (isDevMock()) return json(mockLeaderboard());
-
   const { supabase, user } = await requireUser();
   if (!user) return json({ error: 'unauthorized' }, 401);
 
