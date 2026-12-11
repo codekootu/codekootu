@@ -1,0 +1,773 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, ArrowRight, Loader2, Lock, LogOut, Snowflake, Trophy } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
+import { MAX_TICKS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y } from '@/lib/christmas/engine';
+import { validateName, validatePhone } from '@/lib/christmas/validation';
+import { drawBackdrop, drawSanta, drawTree, makeFlakes, type Flake } from './sprites';
+
+type Phase = 'gate' | 'profile' | 'ready' | 'starting' | 'countdown' | 'playing' | 'saving' | 'saved' | 'error';
+
+interface Profile {
+  displayName: string;
+  phone: string;
+}
+interface Row {
+  place: number;
+  name: string;
+  score: number;
+  isMe: boolean;
+}
+interface Standing {
+  best: number;
+  place: number;
+  total: number;
+}
+interface SavedResult {
+  score: number;
+  treesCleared: number;
+  pendingReview: boolean;
+  best: number | null;
+  place: number | null;
+  totalPlayers: number | null;
+}
+
+const TICK_MS = 1000 / TICK_RATE;
+const REDIRECT_SECONDS = 15;
+const JUMP_BUFFER_TICKS = 6;
+
+/* ------------------------------------------------------------------ UI bits */
+
+const btnPrimary =
+  'inline-flex items-center justify-center gap-2 bg-[#DC2626] hover:bg-[#EF4444] disabled:opacity-50 disabled:hover:bg-[#DC2626] text-white text-xs font-bold tracking-[0.18em] uppercase px-6 py-3.5 border border-[#EF4444]/60 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
+const btnGhost =
+  'inline-flex items-center justify-center gap-2 border border-white/25 hover:border-white text-white/80 hover:text-white text-xs font-bold tracking-[0.18em] uppercase px-5 py-3 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
+const inputCls =
+  'w-full bg-black border border-white/25 focus:border-[#EF4444] outline-none px-3.5 py-3 text-sm text-white placeholder-white/30 font-mono transition-colors read-only:text-white/50 read-only:bg-white/[0.04] read-only:cursor-not-allowed';
+
+function Frame({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div className={`relative border border-white/15 bg-black ${className}`}>
+      <span aria-hidden className="absolute -top-1 -left-1 h-2 w-2 bg-[#EF4444]" />
+      <span aria-hidden className="absolute -bottom-1 -right-1 h-2 w-2 bg-white/70" />
+      {children}
+    </div>
+  );
+}
+
+function Leaderboard({ rows, me, loading }: { rows: Row[]; me: Standing | null; loading: boolean }) {
+  const meInTop = rows.some((r) => r.isMe);
+  return (
+    <Frame className="p-5">
+      <div className="flex items-center gap-2 mb-4">
+        <Trophy className="h-4 w-4 text-[#EF4444]" />
+        <h2 className="text-xs font-bold tracking-[0.25em] uppercase">Top 20</h2>
+        <span className="ml-auto text-[10px] font-mono text-white/40 uppercase tracking-widest">best run per player</span>
+      </div>
+      {loading && rows.length === 0 ? (
+        <div className="py-8 flex justify-center">
+          <Loader2 className="h-5 w-5 animate-spin text-white/50" />
+        </div>
+      ) : rows.length === 0 ? (
+        <p className="py-6 text-xs text-white/50 font-mono">No scores yet — be the first on the board.</p>
+      ) : (
+        <ol className="space-y-px">
+          {rows.map((r) => (
+            <li
+              key={r.place}
+              className={`flex items-center gap-3 px-3 py-2 text-xs font-mono ${
+                r.isMe ? 'bg-[#DC2626]/20 border border-[#EF4444]/50' : 'bg-white/[0.03] border border-transparent'
+              }`}
+            >
+              <span className={`w-6 text-right ${r.place <= 3 ? 'text-[#EF4444] font-bold' : 'text-white/50'}`}>{r.place}</span>
+              <span className="flex-1 truncate text-white">{r.name}{r.isMe ? ' (you)' : ''}</span>
+              <span className="tabular-nums text-white font-bold">{r.score}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {me && !meInTop && (
+        <p className="mt-4 text-[11px] font-mono text-white/60 border-t border-white/10 pt-3">
+          Your best: <span className="text-white font-bold">{me.best}</span> · rank{' '}
+          <span className="text-[#EF4444] font-bold">#{me.place}</span> of {me.total}
+        </p>
+      )}
+    </Frame>
+  );
+}
+
+/* ----------------------------------------------------------------- Sign-in */
+
+function AuthGate() {
+  const supabase = useMemo(() => createClient(), []);
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [busy, setBusy] = useState<null | 'google' | 'send' | 'verify'>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const next = '/christmas-game';
+
+  async function google() {
+    setBusy('google');
+    setErr(null);
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${origin}/auth/callback?next=${next}`, skipBrowserRedirect: true },
+    });
+    if (error || !data?.url) {
+      setErr(error?.message ?? 'Could not start Google sign-in.');
+      setBusy(null);
+      return;
+    }
+    if (window.self !== window.top) {
+      window.open(data.url, '_blank');
+      setBusy(null);
+    } else {
+      window.location.href = data.url;
+    }
+  }
+
+  async function sendCode(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy('send');
+    setErr(null);
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim().toLowerCase(),
+      options: { emailRedirectTo: `${origin}/auth/callback?next=${next}` },
+    });
+    setBusy(null);
+    if (error) setErr(error.message);
+    else setStep('code');
+  }
+
+  async function verify(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy('verify');
+    setErr(null);
+    const { error } = await supabase.auth.verifyOtp({
+      email: email.trim().toLowerCase(),
+      token: code.trim(),
+      type: 'email',
+    });
+    if (error) {
+      setErr(error.message);
+      setBusy(null);
+      return;
+    }
+    router.refresh();
+  }
+
+  return (
+    <Frame className="p-7 sm:p-9 max-w-md w-full mx-auto">
+      <div className="flex items-center gap-2 text-[#EF4444] text-[10px] font-bold tracking-[0.3em] uppercase mb-3">
+        <Lock className="h-3.5 w-3.5" /> Members only
+      </div>
+      <h2 className="text-2xl font-bold tracking-tight mb-2">Sign in to play</h2>
+      <p className="text-xs text-white/60 leading-relaxed mb-6">
+        Scores are tied to a verified account so the leaderboard stays honest. Use Google or get a one-time code by email.
+      </p>
+
+      {err && <div role="alert" className="mb-4 border border-[#EF4444]/50 bg-[#DC2626]/10 text-[#fca5a5] text-xs font-mono p-3">{err}</div>}
+
+      <button onClick={google} disabled={busy !== null} className="w-full bg-white hover:bg-neutral-200 disabled:opacity-50 text-black text-xs font-bold tracking-wider uppercase py-3.5 flex items-center justify-center gap-3 transition-colors">
+        {busy === 'google' ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden>
+            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+          </svg>
+        )}
+        Continue with Google
+      </button>
+
+      <div className="flex items-center gap-3 my-5 text-[10px] font-mono uppercase tracking-widest text-white/40">
+        <span className="h-px flex-1 bg-white/15" /> or email code <span className="h-px flex-1 bg-white/15" />
+      </div>
+
+      {step === 'email' ? (
+        <form onSubmit={sendCode} className="space-y-3">
+          <label className="block text-[10px] font-mono uppercase tracking-widest text-white/50" htmlFor="gate-email">Email address</label>
+          <input id="gate-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" className={inputCls} />
+          <button type="submit" disabled={busy !== null} className={`${btnPrimary} w-full`}>
+            {busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Send code <ArrowRight className="h-4 w-4" /></>}
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={verify} className="space-y-3">
+          <p className="text-xs text-white/60 font-mono">
+            Check <span className="text-white">{email}</span> for your code (or tap the link in the email).
+          </p>
+          <label className="block text-[10px] font-mono uppercase tracking-widest text-white/50" htmlFor="gate-code">One-time code</label>
+          <input id="gate-code" inputMode="numeric" autoComplete="one-time-code" required maxLength={10} value={code} onChange={(e) => setCode(e.target.value.replace(/\s/g, ''))} placeholder="123456" className={`${inputCls} tracking-[0.4em] text-center`} />
+          <button type="submit" disabled={busy !== null || code.length < 6} className={`${btnPrimary} w-full`}>
+            {busy === 'verify' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Verify & play'}
+          </button>
+          <button type="button" onClick={() => { setStep('email'); setCode(''); setErr(null); }} className="w-full text-[11px] font-mono text-white/50 hover:text-white underline">
+            Use a different email
+          </button>
+        </form>
+      )}
+    </Frame>
+  );
+}
+
+/* --------------------------------------------------------- Player details */
+
+function ProfileForm({
+  email,
+  initial,
+  onSaved,
+  onCancel,
+}: {
+  email: string;
+  initial: Profile | null;
+  onSaved: (p: Profile) => void;
+  onCancel?: () => void;
+}) {
+  const [name, setName] = useState(initial?.displayName ?? '');
+  const [phone, setPhone] = useState(initial?.phone ?? '');
+  const [errs, setErrs] = useState<{ name?: string; phone?: string; form?: string }>({});
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const n = validateName(name);
+    const p = validatePhone(phone);
+    const next: typeof errs = {};
+    if (!n.ok) next.name = n.error;
+    if (!p.ok) next.phone = p.error;
+    setErrs(next);
+    if (!n.ok || !p.ok) return;
+
+    setBusy(true);
+    try {
+      // NOTE: email is intentionally NOT sent — the server uses the verified session email.
+      const res = await fetch('/api/christmas/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName: n.value, phone: p.value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data.field === 'displayName') setErrs({ name: data.message });
+        else if (data.field === 'phone') setErrs({ phone: data.message });
+        else setErrs({ form: 'Could not save your details. Please try again.' });
+        return;
+      }
+      onSaved({ displayName: data.displayName, phone: data.phone });
+    } catch {
+      setErrs({ form: 'Network error. Please try again.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Frame className="p-7 sm:p-9 max-w-md w-full mx-auto">
+      <div className="text-[#EF4444] text-[10px] font-bold tracking-[0.3em] uppercase mb-3">Player card</div>
+      <h2 className="text-2xl font-bold tracking-tight mb-2">Who&apos;s jumping?</h2>
+      <p className="text-xs text-white/60 leading-relaxed mb-6">Your name appears on the leaderboard. Your email and phone stay private.</p>
+
+      {errs.form && <div role="alert" className="mb-4 border border-[#EF4444]/50 bg-[#DC2626]/10 text-[#fca5a5] text-xs font-mono p-3">{errs.form}</div>}
+
+      <form onSubmit={submit} className="space-y-5" noValidate>
+        <div>
+          <label htmlFor="pf-email" className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-white/50 mb-1.5">
+            Email <Lock className="h-3 w-3" /> <span className="normal-case tracking-normal text-white/30">verified · locked</span>
+          </label>
+          <input id="pf-email" type="email" value={email} readOnly disabled aria-readonly="true" className={inputCls} />
+        </div>
+        <div>
+          <label htmlFor="pf-name" className="block text-[10px] font-mono uppercase tracking-widest text-white/50 mb-1.5">Name</label>
+          <input id="pf-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="name" placeholder="Your name" className={inputCls} aria-invalid={!!errs.name} />
+          {errs.name && <p className="mt-1.5 text-[11px] text-[#fca5a5] font-mono">{errs.name}</p>}
+        </div>
+        <div>
+          <label htmlFor="pf-phone" className="block text-[10px] font-mono uppercase tracking-widest text-white/50 mb-1.5">Phone number</label>
+          <input id="pf-phone" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={24} autoComplete="tel" placeholder="+91 98765 43210" className={inputCls} aria-invalid={!!errs.phone} />
+          {errs.phone && <p className="mt-1.5 text-[11px] text-[#fca5a5] font-mono">{errs.phone}</p>}
+        </div>
+        <div className="flex gap-3">
+          <button type="submit" disabled={busy} className={`${btnPrimary} flex-1`}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Save & continue <ArrowRight className="h-4 w-4" /></>}
+          </button>
+          {onCancel && <button type="button" onClick={onCancel} className={btnGhost}>Cancel</button>}
+        </div>
+      </form>
+    </Frame>
+  );
+}
+
+/* ------------------------------------------------------------------- Game */
+
+export default function ChristmasGame({
+  sessionEmail,
+  initialProfile,
+  devMock = false,
+}: {
+  sessionEmail: string | null;
+  initialProfile: Profile | null;
+  devMock?: boolean;
+}) {
+  const router = useRouter();
+  // In dev-mock mode Supabase env vars may be missing; never let that crash the page.
+  const supabase = useMemo(() => {
+    try {
+      return createClient();
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const [profile, setProfile] = useState<Profile | null>(initialProfile);
+  const [phase, setPhase] = useState<Phase>(() => (!sessionEmail ? 'gate' : initialProfile ? 'ready' : 'profile'));
+  const [editing, setEditing] = useState(false);
+  const [countdown, setCountdown] = useState(3);
+  const [liveScore, setLiveScore] = useState(0);
+  const [result, setResult] = useState<SavedResult | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [standing, setStanding] = useState<Standing | null>(null);
+  const [lbLoading, setLbLoading] = useState(false);
+  const [redirectIn, setRedirectIn] = useState<number | null>(null);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const phaseRef = useRef<Phase>(phase);
+  const simRef = useRef<Sim | null>(null);
+  const sessionIdRef = useRef<string | null>(null);
+  const jumpsRef = useRef<number[]>([]);
+  const jumpBufRef = useRef(0);
+  const flakesRef = useRef<Flake[]>([]);
+  const countRef = useRef(3);
+  const pendingSubmitRef = useRef<{ sessionId: string; endTick: number; jumps: number[] } | null>(null);
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  // react to sign-in / sign-out coming from the server component
+  useEffect(() => {
+    if (!sessionEmail) {
+      setPhase('gate');
+      setProfile(null);
+    } else if (phaseRef.current === 'gate') {
+      setPhase(profile ? 'ready' : 'profile');
+    }
+  }, [sessionEmail]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const loadBoard = useCallback(async () => {
+    setLbLoading(true);
+    try {
+      const res = await fetch('/api/christmas/leaderboard', { cache: 'no-store' });
+      if (res.ok) {
+        const d = await res.json();
+        setRows(d.top ?? []);
+        setStanding(d.me ?? null);
+      }
+    } catch {
+      /* leaderboard is non-critical */
+    } finally {
+      setLbLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (sessionEmail && profile) void loadBoard();
+  }, [sessionEmail, profile, loadBoard]);
+
+  const canvasVisible = !!(sessionEmail && profile && phase !== 'gate' && phase !== 'profile' && !editing);
+
+  /* ---- canvas setup + render loop ---- */
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = WORLD_W * dpr;
+    canvas.height = WORLD_H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    if (flakesRef.current.length === 0) flakesRef.current = makeFlakes(90);
+
+    let raf = 0;
+    let last = performance.now();
+    let acc = 0;
+    let wasPlaying = false;
+
+    const finish = (sim: Sim) => {
+      const sessionId = sessionIdRef.current;
+      if (!sessionId) return;
+      pendingSubmitRef.current = { sessionId, endTick: sim.tick, jumps: jumpsRef.current.slice() };
+      setLiveScore(sim.score);
+      void submit();
+    };
+
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const dt = Math.min(now - last, 100);
+      last = now;
+      const sim = simRef.current;
+      const ph = phaseRef.current;
+
+      if (ph === 'playing' && sim && !sim.dead) {
+        if (!wasPlaying) {
+          acc = 0;
+          wasPlaying = true;
+        }
+        acc += dt;
+        while (acc >= TICK_MS && !sim.dead && sim.tick < MAX_TICKS) {
+          acc -= TICK_MS;
+          let press = false;
+          if (jumpBufRef.current > 0) {
+            if (sim.grounded) {
+              press = true;
+              jumpBufRef.current = 0;
+            } else jumpBufRef.current--;
+          }
+          if (press) jumpsRef.current.push(sim.tick);
+          sim.step(press);
+        }
+        if (sim.dead || sim.tick >= MAX_TICKS) {
+          wasPlaying = false;
+          phaseRef.current = 'saving';
+          setPhase('saving');
+          finish(sim);
+        }
+      }
+
+      // draw
+      const animateSnow = true;
+      const dist = sim ? sim.dist : 0;
+      drawBackdrop(ctx, dist, flakesRef.current, animateSnow);
+      if (sim) {
+        for (const t of sim.trees) {
+          const sx = t.x - sim.dist;
+          if (sx > WORLD_W + 40) break;
+          if (sx + t.w < -40) continue;
+          drawTree(ctx, sx, t);
+        }
+        drawSanta(ctx, sim.hgt, sim.grounded, sim.tick);
+        if (sim.dead) {
+          ctx.fillStyle = 'rgba(220,38,38,0.25)';
+          ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+        }
+      } else {
+        drawSanta(ctx, 0, true, Math.floor(now / 16));
+      }
+
+      // HUD
+      ctx.textBaseline = 'top';
+      ctx.font = 'bold 20px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'left';
+      const sc = sim ? sim.score : 0;
+      ctx.fillText(`SCORE ${String(sc).padStart(4, '0')}`, 20, 16);
+      ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.fillText(`TREES ${sim ? sim.cleared : 0}`, 20, 44);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#EF4444';
+      ctx.fillText('CODE KOOTU · CHRISTMAS EDITION', WORLD_W - 20, GROUND_Y + 14);
+      ctx.textAlign = 'center';
+      if (phaseRef.current === 'countdown') {
+        ctx.font = 'bold 96px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(String(countRef.current), WORLD_W / 2, 90);
+      }
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canvasVisible]);
+
+  /* ---- input ---- */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (phaseRef.current !== 'playing') return;
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        if (!e.repeat) jumpBufRef.current = JUMP_BUFFER_TICKS;
+      }
+    };
+    window.addEventListener('keydown', onKey, { passive: false });
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const onPointer = (e: React.PointerEvent) => {
+    if (phaseRef.current === 'playing') {
+      e.preventDefault();
+      jumpBufRef.current = JUMP_BUFFER_TICKS;
+    }
+  };
+
+  /* ---- run lifecycle ---- */
+  async function startRun() {
+    setErrorMsg(null);
+    setResult(null);
+    setRedirectIn(null);
+    setPhase('starting');
+    try {
+      const res = await fetch('/api/christmas/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(
+          res.status === 429
+            ? 'Easy there, Santa! Too many runs in a short time — wait a minute and try again.'
+            : res.status === 409
+              ? 'Please save your player details first.'
+              : res.status === 401
+                ? 'Your session expired. Please sign in again.'
+                : 'Could not start a run. Please try again.'
+        );
+        setPhase('error');
+        return;
+      }
+      sessionIdRef.current = data.sessionId;
+      simRef.current = new Sim(data.seed);
+      jumpsRef.current = [];
+      jumpBufRef.current = 0;
+      countRef.current = 3;
+      setCountdown(3);
+      setLiveScore(0);
+      phaseRef.current = 'countdown';
+      setPhase('countdown');
+      const iv = window.setInterval(() => {
+        countRef.current -= 1;
+        setCountdown(countRef.current);
+        if (countRef.current <= 0) {
+          window.clearInterval(iv);
+          phaseRef.current = 'playing';
+          setPhase('playing');
+        }
+      }, 800);
+    } catch {
+      setErrorMsg('Network error. Please try again.');
+      setPhase('error');
+    }
+  }
+
+  async function submit() {
+    const payload = pendingSubmitRef.current;
+    if (!payload) return;
+    setPhase('saving');
+    try {
+      const res = await fetch('/api/christmas/finish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload), // input log only — the score is recomputed on the server
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        pendingSubmitRef.current = null;
+        setResult(data as SavedResult);
+        await loadBoard(); // finish loading the board BEFORE showing "saved" / starting the redirect timer
+        setPhase('saved');
+        setRedirectIn(REDIRECT_SECONDS);
+        return;
+      }
+      pendingSubmitRef.current = null;
+      setErrorMsg(
+        data.error === 'run_rejected'
+          ? 'This run could not be verified, so it was not saved. Play again to post a score.'
+          : data.error === 'session_not_active'
+            ? 'This run was already submitted or has expired.'
+            : 'Could not save your score. Please try again.'
+      );
+      setPhase('error');
+    } catch {
+      // network failure: keep the payload so "Retry save" can resend it
+      setErrorMsg('Network error while saving. Your run is kept — tap Retry save.');
+      setPhase('error');
+    }
+  }
+
+  // redirect to / after the save has been shown
+  useEffect(() => {
+    if (phase !== 'saved' || redirectIn === null) return;
+    if (redirectIn <= 0) {
+      router.push('/');
+      return;
+    }
+    const t = window.setTimeout(() => setRedirectIn((s) => (s === null ? s : s - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [phase, redirectIn, router]);
+
+  async function signOut() {
+    await supabase?.auth.signOut();
+    router.refresh();
+  }
+
+  const showCanvas = sessionEmail && profile && phase !== 'gate' && phase !== 'profile';
+  const interactive = phase === 'playing';
+
+  return (
+    <div className="relative min-h-[100dvh] bg-black text-white font-sans selection:bg-[#DC2626]/40">
+      {/* grid backdrop */}
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 opacity-100"
+        style={{
+          backgroundImage:
+            'linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px)',
+          backgroundSize: '32px 32px',
+        }}
+      />
+
+      <header className="relative z-10 border-b border-white/10 bg-black/80 backdrop-blur">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-3 flex items-center gap-4">
+          <Link href="/" className="flex items-center gap-3 group" aria-label="Back to Code Kootu">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/codekootu-logo.png" alt="Code Kootu" className="h-9 w-auto" />
+          </Link>
+          <span className="hidden sm:inline text-[10px] font-bold tracking-[0.3em] uppercase text-[#EF4444]">Christmas Edition</span>
+          <nav className="ml-auto flex items-center gap-2 sm:gap-3 text-[10px] font-bold tracking-[0.18em] uppercase">
+            <Link href="/" className="inline-flex items-center gap-1.5 text-white/70 hover:text-white"><ArrowLeft className="h-3.5 w-3.5" /> Code Kootu</Link>
+            {sessionEmail && !devMock && (
+              <>
+                <Link href="/portal/dashboard" className="hidden sm:inline text-white/70 hover:text-white">Dashboard</Link>
+                <button onClick={signOut} className="inline-flex items-center gap-1.5 text-white/50 hover:text-[#EF4444]" title="Sign out"><LogOut className="h-3.5 w-3.5" /><span className="hidden sm:inline">Sign out</span></button>
+              </>
+            )}
+          </nav>
+        </div>
+      </header>
+
+      {devMock && (
+        <div className="relative z-10 bg-[#DC2626] text-white text-center text-[11px] font-bold tracking-[0.2em] uppercase py-1.5">
+          Dev mock mode — no Supabase · data resets on server restart
+        </div>
+      )}
+
+      <main className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-12">
+        <div className="mb-8 text-center">
+          <div className="inline-flex items-center gap-2 text-[10px] font-bold tracking-[0.35em] uppercase text-[#EF4444] mb-3">
+            <Snowflake className="h-3.5 w-3.5" /> Code Kootu · Christmas Edition <Snowflake className="h-3.5 w-3.5" />
+          </div>
+          <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">Santa Tree <span className="text-[#EF4444]">Jump</span></h1>
+          <p className="mt-3 text-xs sm:text-sm text-white/60 max-w-xl mx-auto">
+            Jump the Christmas trees. Space / ↑ / W or tap to jump. Runs are replayed and verified on the server before they hit the board.
+          </p>
+        </div>
+
+        {phase === 'gate' && <AuthGate />}
+
+        {sessionEmail && (phase === 'profile' || (editing && phase === 'ready')) && (
+          <ProfileForm
+            email={sessionEmail}
+            initial={profile}
+            onCancel={profile ? () => { setEditing(false); setPhase('ready'); } : undefined}
+            onSaved={(p) => {
+              setProfile(p);
+              setEditing(false);
+              setPhase('ready');
+            }}
+          />
+        )}
+
+        {showCanvas && !editing && (
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
+            <div>
+              <Frame>
+                <div
+                  className="relative w-full aspect-[8/3] select-none overflow-hidden"
+                  style={{ touchAction: 'manipulation' }}
+                  onPointerDown={onPointer}
+                >
+                  <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-label="Santa Tree Jump game" role="img" />
+
+                  {phase === 'countdown' && <div className="sr-only" aria-live="assertive">{countdown}</div>}
+
+                  {!interactive && phase !== 'countdown' && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/55 p-4 text-center">
+                      {phase === 'ready' && (
+                        <div className="space-y-4">
+                          <p className="text-xs font-mono text-white/70">Playing as <span className="text-white font-bold">{profile?.displayName}</span></p>
+                          <button onClick={startRun} className={btnPrimary}>Start run <ArrowRight className="h-4 w-4" /></button>
+                          <div>
+                            <button onClick={() => setEditing(true)} className="text-[11px] font-mono text-white/50 hover:text-white underline">Edit player details</button>
+                          </div>
+                        </div>
+                      )}
+                      {phase === 'starting' && <div className="flex items-center gap-3 text-xs font-mono"><Loader2 className="h-4 w-4 animate-spin" /> Getting your run from the server…</div>}
+                      {phase === 'saving' && (
+                        <div className="space-y-2">
+                          <Loader2 className="h-6 w-6 animate-spin mx-auto text-[#EF4444]" />
+                          <p className="text-sm font-bold">Run over!</p>
+                          <p className="text-xs font-mono text-white/60">Verifying and saving your score… {liveScore > 0 ? `(${liveScore})` : ''}</p>
+                        </div>
+                      )}
+                      {phase === 'error' && (
+                        <div className="space-y-4 max-w-sm">
+                          <p role="alert" className="text-xs font-mono text-[#fca5a5]">{errorMsg}</p>
+                          <div className="flex gap-3 justify-center">
+                            {pendingSubmitRef.current ? (
+                              <button onClick={() => void submit()} className={btnPrimary}>Retry save</button>
+                            ) : (
+                              <button onClick={() => setPhase('ready')} className={btnPrimary}>Back</button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                      {phase === 'saved' && result && (
+                        <div className="space-y-3 w-full max-w-md">
+                          <div className="text-[10px] font-bold tracking-[0.3em] uppercase text-[#EF4444]">Score saved ✓</div>
+                          <div className="text-5xl font-bold tabular-nums">{result.score}</div>
+                          <p className="text-xs font-mono text-white/70">
+                            {result.treesCleared} trees cleared
+                            {result.place ? <> · rank <span className="text-white font-bold">#{result.place}</span>{result.totalPlayers ? ` of ${result.totalPlayers}` : ''}</> : null}
+                            {result.best !== null && result.best !== result.score ? <> · best {result.best}</> : null}
+                          </p>
+                          {result.pendingReview && (
+                            <p className="text-[11px] font-mono text-[#fca5a5]">This run is held for review and won&apos;t appear on the leaderboard until approved.</p>
+                          )}
+                          {redirectIn !== null ? (
+                            <p className="text-[11px] font-mono text-white/60" aria-live="polite">Returning to Code Kootu in {redirectIn}s…</p>
+                          ) : (
+                            <p className="text-[11px] font-mono text-white/40">Auto-return cancelled.</p>
+                          )}
+                          <div className="flex flex-wrap gap-2 justify-center pt-1">
+                            <button onClick={() => { setRedirectIn(null); void startRun(); }} className={btnPrimary}>Play again</button>
+                            <button onClick={() => router.push('/')} className={btnGhost}>Back to Code Kootu</button>
+                            {redirectIn !== null && <button onClick={() => setRedirectIn(null)} className={btnGhost}>Stay</button>}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </Frame>
+              <p className="mt-3 text-[11px] font-mono text-white/40 flex items-center gap-2">
+                <Lock className="h-3 w-3" /> Signed in as {sessionEmail} · score is computed on the server, not in your browser.
+              </p>
+            </div>
+
+            <Leaderboard rows={rows} me={standing} loading={lbLoading} />
+          </div>
+        )}
+
+        {/* Code Kootu promo */}
+        <section className="mt-12 relative border border-white/15 bg-black p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center gap-5">
+          <span aria-hidden className="absolute -top-1 -right-1 h-3 w-3 bg-[#EF4444]" />
+          <div className="flex-1">
+            <div className="text-[10px] font-bold tracking-[0.3em] uppercase text-[#EF4444] mb-1">Built by Code Kootu</div>
+            <p className="text-sm text-white/80">A collective of engineers turning real community problems into prototypes. Got a problem worth solving? Bring it to the workbench.</p>
+          </div>
+          <div className="flex gap-3">
+            <Link href="/" className={btnPrimary}>Explore Code Kootu</Link>
+            <Link href="/portal/dashboard" className={btnGhost}>Submit an idea</Link>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
