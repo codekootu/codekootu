@@ -1,6 +1,6 @@
 // Pixel-art drawing helpers for the Santa Tree Jump canvas (cosmetic only — never used by the engine).
 // The look evolves with the score: see STAGES / themeAt().
-import { GROUND_Y, SANTA_X, WORLD_H, WORLD_W, type Tree } from '@/lib/christmas/engine';
+import { DUCK_H, GROUND_Y, SANTA_H, SANTA_X, WORLD_H, WORLD_W, type Tree } from '@/lib/christmas/engine';
 
 /* ------------------------------------------------------------------ */
 /* colour helpers + score-driven theme                                  */
@@ -262,7 +262,15 @@ function glowBlob(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: numb
   ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
 }
 
-export function drawSanta(ctx: CanvasRenderingContext2D, hgt: number, grounded: boolean, tick: number, th: Theme) {
+export function drawSanta(ctx: CanvasRenderingContext2D, hgt: number, grounded: boolean, tick: number, th: Theme, ducking = false) {
+  const squash = ducking && grounded;
+  if (squash) {
+    // crouch: compress the sprite vertically towards the ground line
+    ctx.save();
+    ctx.translate(0, GROUND_Y);
+    ctx.scale(1, DUCK_H / SANTA_H);
+    ctx.translate(0, -GROUND_Y);
+  }
   const x = SANTA_X - (SANTA_SPRITE_W - 26) / 2;
   const y = GROUND_Y - hgt - SANTA_SPRITE_H + 2;
   // soft aura follows Santa; brighter while airborne
@@ -276,12 +284,39 @@ export function drawSanta(ctx: CanvasRenderingContext2D, hgt: number, grounded: 
     ctx.fillStyle = css(th.accent, 0.35 * k);
     ctx.fillRect(Math.round(SANTA_X - 4), GROUND_Y + 6, Math.round(34 * k), 3);
   }
+  if (squash) ctx.restore();
 }
 
 /* ------------------------------------------------------------------ */
 /* Trees                                                                */
 /* ------------------------------------------------------------------ */
+function drawAirObstacle(ctx: CanvasRenderingContext2D, sx: number, t: Tree, th: Theme, tick: number) {
+  // matches the engine hitbox band: [GROUND_Y - h - 27, +22]
+  const top = GROUND_Y - t.h - 27;
+  const y = top;
+  glowBlob(ctx, sx + t.w / 2, y + 11, t.w * 0.7, th.accent, 0.25);
+  // garland body
+  ctx.fillStyle = css(th.tree[0]);
+  ctx.fillRect(Math.round(sx), y + 8, t.w, 6);
+  ctx.fillStyle = css(th.tree[1]);
+  ctx.fillRect(Math.round(sx), y + 14, t.w, 4);
+  // baubles
+  for (let i = 0; i < Math.floor(t.w / 14); i++) {
+    const on = Math.floor((tick + i * 13) / 18) % 2 === 0;
+    ctx.fillStyle = on ? css(th.accent) : '#FFFFFF';
+    ctx.fillRect(Math.round(sx + 6 + i * 14), y + 18, 6, 6);
+  }
+  // hanging hooks
+  ctx.fillStyle = '#FDE047';
+  ctx.fillRect(Math.round(sx), y, 4, 10);
+  ctx.fillRect(Math.round(sx + t.w - 4), y, 4, 10);
+}
+
 export function drawTree(ctx: CanvasRenderingContext2D, sx: number, t: Tree, th: Theme, tick: number) {
+  if (t.type === 'air') {
+    drawAirObstacle(ctx, sx, t, th, tick);
+    return;
+  }
   const W = t.w + 8;
   const H = t.h + 8;
   const cx = Math.round(sx + t.w / 2);

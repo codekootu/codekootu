@@ -1,61 +1,50 @@
 /**
- * Santa Tree Jump — deterministic simulation engine.
- *
- * This file is imported by BOTH the browser (to play) and the server (to replay
- * and verify). It must stay free of DOM, Date, Math.random and transcendental
- * math (sin/cos/pow...) so that identical (seed, jump ticks) always produce
- * identical results. Bump ENGINE_VERSION on ANY change to the rules below.
+ * Santa Tree Jump — deterministic, server-replayable simulation.
+ * Keep this module free of browser APIs and wall-clock time. Any rules change
+ * requires an ENGINE_VERSION bump so older active sessions cannot be replayed
+ * against different physics.
  */
-
-export const ENGINE_VERSION = 3; // v3: 20 levels, speed keeps climbing past 15, harder clusters/gaps/trees per level
+export const ENGINE_VERSION = 7;
 export const TICK_RATE = 60;
-export const MAX_TICKS = 36000; // 10 minutes hard cap per run
-
+export const MAX_TICKS = 36000; // server-enforced 10 minute hard cap
 export const WORLD_W = 960;
 export const WORLD_H = 360;
-export const GROUND_Y = 300; // y (canvas) of the ground line
-
-export const SANTA_X = 140; // santa's left edge, relative to camera
-export const SANTA_W = 26; // hitbox
-export const SANTA_H = 40; // hitbox
-
+export const GROUND_Y = 300;
+export const SANTA_X = 140;
+export const SANTA_W = 26;
+export const SANTA_H = 40;
+export const DUCK_H = 22;
 export const GRAVITY = 0.62;
 export const JUMP_V = 12.6;
-
 export const MAX_JUMPS = 3000;
-
-export const MAX_INPUTS = MAX_JUMPS;
-
-// Bot heuristic: a human's jump timing (measured in ticks before the tree) is never this uniform.
-// Shared by the finish route and the dev mock so both flag runs identically.
+export const MAX_INPUTS = 9000;
 export const BOT_MIN_SAMPLES = 30;
 export const BOT_MAX_STDEV_TICKS = 3.0;
 
-export interface Tree {
-  x: number; // world-space left edge of hitbox
-  w: number; // hitbox width
-  h: number; // hitbox height (visual tree is h + 8 tall)
-  kind: number; // cosmetic variant 0..2
+export interface Obstacle {
+  x: number;
+  w: number;
+  h: number;
+  kind: number;
+  type: 'ground' | 'air';
 }
+export type Tree = Obstacle;
 
-/**
- * Level thresholds (score at which each level starts). 20 levels.
- * Shared by the engine (difficulty) and the renderer (themes / HUD).
- */
-export const LEVEL_AT = [
-  0, 100, 250, 450, 700, 1000, 1350, 1750, 2200, 2700,
-  3300, 4000, 4800, 5700, 6700, 7800, 9000, 10300, 11700, 13200,
-];
-export const MAX_LEVEL = LEVEL_AT.length;
-
-/** 1-based level for a score. */
+export const LEVEL_AT = [0, 100, 250, 450, 700, 1000, 1350, 1750, 2200, 2700, 3300, 4000, 4800, 5700, 6700, 7800, 9000, 10300, 11700, 13200];
+export const MAX_LEVEL = Number.POSITIVE_INFINITY;
 export function levelForScore(score: number): number {
-  let l = 1;
-  for (let i = 1; i < LEVEL_AT.length; i++) if (score >= LEVEL_AT[i]) l = i + 1;
-  return l;
+  let level = 1;
+  for (let i = 1; i < LEVEL_AT.length; i++) if (score >= LEVEL_AT[i]) level = i + 1;
+  if (score >= LEVEL_AT[LEVEL_AT.length - 1]) {
+    const extra = score - LEVEL_AT[LEVEL_AT.length - 1];
+    level += Math.floor(extra / 1800);
+  }
+  return level;
 }
-
-/** mulberry32 — integer-only PRNG, identical everywhere. */
+export function scoreThresholdForLevel(level: number): number {
+  if (level <= LEVEL_AT.length) return LEVEL_AT[Math.max(0, level - 1)];
+  return LEVEL_AT[LEVEL_AT.length - 1] + (level - LEVEL_AT.length) * 1800;
+}
 function makeRng(seed: number) {
   let a = seed >>> 0;
   return function next(): number {
@@ -66,59 +55,67 @@ function makeRng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-
-/** Scroll speed (px per tick) as a function of distance travelled. */
 export function speedAt(dist: number): number {
-  // fast ramp to 15, then a slow climb that keeps pushing until 21
-  if (dist <= 27200) return 6.4 + dist / 3200;
-  const s = 15 + (dist - 27200) / 45000;
-  return s > 21 ? 21 : s;
+  // Smoothly approaches a hard cap; no level ceiling.
+  return Math.min(25, 6.4 + dist / 3200);
 }
-
-/** How many horizontal px Santa stays above height `hgt` during one jump at speed s. */
-function windowAbove(hgt: number, s: number): number {
-  const disc = JUMP_V * JUMP_V - 2 * GRAVITY * hgt;
+function windowAbove(height: number, speed: number): number {
+  const disc = JUMP_V * JUMP_V - 2 * GRAVITY * height;
   if (disc <= 0) return 0;
-  return ((2 * Math.sqrt(disc)) / GRAVITY) * s;
+  return (2 * Math.sqrt(disc) / GRAVITY) * speed;
 }
-
 const AIR_TICKS = (2 * JUMP_V) / GRAVITY;
+
+/**
+ * Input encoding stored in the existing integer[] audit column:
+ * jump = tick (>= 0), duck-start = -(tick+1),
+ * duck-end = -(MAX_TICKS+tick+1). This preserves the current DB contract.
+ */
+export function encodeDuckStart(tick: number) { return -(tick + 1); }
+export function encodeDuckEnd(tick: number) { return -(MAX_TICKS + tick + 1); }
+function decodeInput(value: number): { tick: number; type: 'jump' | 'duck-start' | 'duck-end' } | null {
+  if (!Number.isInteger(value)) return null;
+  if (value >= 0 && value < MAX_TICKS) return { tick: value, type: 'jump' };
+  if (value < 0 && value >= -MAX_TICKS) return { tick: -value - 1, type: 'duck-start' };
+  if (value < 0 && value >= -(2 * MAX_TICKS + 1)) return { tick: -value - MAX_TICKS - 1, type: 'duck-end' };
+  return null;
+}
 
 export class Sim {
   readonly seed: number;
   tick = 0;
-  dist = 0; // camera offset in world px
-  hgt = 0; // santa feet height above ground
+  dist = 0;
+  hgt = 0;
   vy = 0;
   grounded = true;
+  ducking = false;
   dead = false;
   cleared = 0;
   jumpsApplied = 0;
-  trees: Tree[] = [];
-
+  obstacles: Obstacle[] = [];
+  // Alias retained for existing render integrations.
+  get trees() { return this.obstacles; }
   private rng: () => number;
-  private genX = 720; // next world x available for a spawn
-  private nextIdx = 0; // first tree not yet passed
-
+  private genX = 720;
+  private nextIdx = 0;
   constructor(seed: number) {
     this.seed = seed >>> 0;
     this.rng = makeRng(this.seed);
-    this.ensureTrees();
+    this.ensureObstacles();
   }
-
-  get score(): number {
-    return this.cleared * 10 + Math.floor(this.dist / 100);
-  }
-
+  get score(): number { return this.cleared * 10 + Math.floor(this.dist / 100); }
+  get level(): number { return levelForScore(this.score); }
   get speed(): number {
-    return speedAt(this.dist);
+    const base = speedAt(this.dist);
+    // Brief deterministic gust every 37–53 seconds, derived from simulation tick.
+    const cycle = this.tick % 2700;
+    return cycle > 2250 && cycle < 2370 ? Math.min(25, base * 1.08) : base;
   }
-
-  /** Advance exactly one tick. Returns true if a jump was actually applied. */
-  step(jumpPressed: boolean): boolean {
+  step(jumpPressed: boolean, duckHeld = false): boolean {
     if (this.dead) return false;
+    this.ducking = duckHeld;
     let jumped = false;
-    if (jumpPressed && this.grounded) {
+    if (jumpPressed && this.grounded && !this.ducking) {
       this.vy = JUMP_V;
       this.grounded = false;
       this.jumpsApplied++;
@@ -126,189 +123,200 @@ export class Sim {
     }
     if (!this.grounded) {
       this.hgt += this.vy;
-      this.vy -= GRAVITY;
+      this.vy -= this.ducking ? 1.25 : GRAVITY; // ducking in air fast-falls
       if (this.hgt <= 0) {
         this.hgt = 0;
         this.vy = 0;
         this.grounded = true;
       }
     }
-    this.dist += speedAt(this.dist);
+    this.dist += this.speed;
     this.tick++;
-    this.ensureTrees();
+    this.ensureObstacles();
 
-    const left = this.dist + SANTA_X;
-    const right = left + SANTA_W;
-    for (let i = this.nextIdx; i < this.trees.length; i++) {
-      const t = this.trees[i];
-      if (t.x >= right) break;
-      if (right > t.x && left < t.x + t.w && this.hgt < t.h) {
-        this.dead = true;
-        return jumped;
+    const left = this.dist + SANTA_X + 3;
+    const right = this.dist + SANTA_X + SANTA_W - 3;
+    const santaBottom = GROUND_Y - this.hgt;
+    const santaTop = santaBottom - (this.ducking && this.grounded ? DUCK_H : SANTA_H);
+    for (let i = this.nextIdx; i < this.obstacles.length; i++) {
+      const o = this.obstacles[i];
+      if (o.x >= right) break;
+      if (right > o.x && left < o.x + o.w) {
+        if (o.type === 'ground') {
+          const obstacleTop = GROUND_Y - o.h;
+          if (santaBottom > obstacleTop && santaTop < GROUND_Y) {
+            this.dead = true;
+            return jumped;
+          }
+        } else {
+          // Suspended hazards occupy a narrow band above the ground.
+          const obstacleTop = GROUND_Y - o.h - 27;
+          const obstacleBottom = obstacleTop + 22;
+          if (santaBottom > obstacleTop && santaTop < obstacleBottom) {
+            this.dead = true;
+            return jumped;
+          }
+        }
       }
     }
-    while (this.nextIdx < this.trees.length) {
-      const t = this.trees[this.nextIdx];
-      if (t.x + t.w < left) {
+    while (this.nextIdx < this.obstacles.length) {
+      const o = this.obstacles[this.nextIdx];
+      if (o.x + o.w < this.dist + SANTA_X) {
         this.cleared++;
         this.nextIdx++;
       } else break;
     }
     return jumped;
   }
-
-  /** Distance (px) from santa's front edge to the next tree's left edge. */
   nextTreeLead(): number | null {
     const right = this.dist + SANTA_X + SANTA_W;
-    for (let i = this.nextIdx; i < this.trees.length; i++) {
-      const t = this.trees[i];
-      if (t.x + t.w > this.dist + SANTA_X) return t.x - right;
+    for (let i = this.nextIdx; i < this.obstacles.length; i++) {
+      const o = this.obstacles[i];
+      if (o.x + o.w > this.dist + SANTA_X) return o.x - right;
     }
     return null;
   }
-
-  private ensureTrees() {
+  private ensureObstacles() {
     const horizon = this.dist + WORLD_W + 600;
     while (this.genX < horizon) this.spawn();
-    // drop trees far behind the camera to keep memory flat (keep indices valid)
   }
-
   private spawn() {
     const r = this.rng;
     const x0 = this.genX;
     const s = speedAt(x0);
-    const air = AIR_TICKS * s;
+    const lvl = levelForScore(Math.floor(x0 / 100) + this.cleared * 10);
+    // Challenge scales across unlimited levels through pattern frequency and
+    // progressively tighter, but still playable, recovery windows.
+    const tier = Math.log2(Math.max(1, lvl));
+    const airChance = Math.min(0.68, 0.16 + tier * 0.075);
+    const comboChance = Math.min(0.62, 0.08 + tier * 0.075);
+    const makeAir = x0 > 520 && r() < airChance;
+    const makeCombo = x0 > 1800 && r() < comboChance;
 
-    // difficulty progress 0..1 over the first 60k px (pure arithmetic => deterministic)
-    const prog = x0 >= 60000 ? 1 : x0 / 60000;
+    const width = makeAir ? 54 + Math.floor(r() * 24) : 30 + Math.floor(r() * 18);
+    const height = makeAir ? 18 : 34 + Math.floor(r() * (40 + Math.min(22, tier * 2)));
+    this.obstacles.push({
+      x: x0, w: width, h: height, kind: Math.floor(r() * 4),
+      type: makeAir ? 'air' : 'ground',
+    });
 
-    // level difficulty 0..1 (level 1 => 0, level 20 => 1); integer-derived => deterministic
-    const lvl = levelForScore(this.score);
-    const d = (lvl - 1) / (MAX_LEVEL - 1);
-
-    // choose cluster size, harder as distance and level grow
-    let count = 1;
-    const roll = r();
-    if (x0 > 2000 && roll < 0.3 + 0.18 * d) count = 2;
-    if (x0 > 9000 && roll < 0.14 + 0.18 * d) count = 3;
-
-    const heights: number[] = [];
-    const widths: number[] = [];
-    const gaps: number[] = [];
-    for (let i = 0; i < count; i++) {
-      heights.push(34 + Math.floor(r() * (49 + Math.floor(prog * 12) + Math.floor(d * 10)))); // 34..82, up to 104 at L20
-      widths.push(26 + Math.floor(r() * 17)); // 26..42
-      gaps.push(16 + Math.floor(r() * 18)); // 16..33 inside cluster
-    }
-
-    // shrink the cluster until one jump can clear it
-    for (;;) {
-      let hMax = 0;
-      let span = 0;
-      for (let i = 0; i < count; i++) {
-        if (heights[i] > hMax) hMax = heights[i];
-        span += widths[i] + (i > 0 ? gaps[i] : 0);
+    // Dino-inspired pacing: choose from several recovery-time bands instead
+    // of adding a tiny random offset to one fixed interval. Most gaps are
+    // short-to-medium, with occasional longer breathing spaces. The minimum
+    // recovery window still tightens gradually as levels increase.
+    const recoveryTicks = Math.max(48, 66 - Math.floor(tier * 2));
+    const variedGap = (minimumTicks: number): number => {
+      const roll = r();
+      let extraTicks: number;
+      if (roll < 0.26) {
+        extraTicks = Math.floor(r() * 9);             // 0–8 extra ticks
+      } else if (roll < 0.76) {
+        extraTicks = 9 + Math.floor(r() * 22);        // 9–30
+      } else if (roll < 0.94) {
+        extraTicks = 31 + Math.floor(r() * 32);       // 31–62
+      } else {
+        extraTicks = 63 + Math.floor(r() * 45);       // 63–107
       }
-      const win = windowAbove(hMax, s);
-      if (count === 1 || span + SANTA_W + 3 * s <= win) break;
-      count--;
-    }
+      return Math.ceil(s * (minimumTicks + extraTicks) + 92);
+    };
+    let gap = variedGap(recoveryTicks);
 
-    let x = x0;
-    for (let i = 0; i < count; i++) {
-      if (i > 0) x += gaps[i];
-      this.trees.push({
-        x,
-        w: widths[i],
-        h: heights[i],
-        kind: Math.floor(r() * 3),
+    if (makeCombo) {
+      // Opposite-type pairs create useful jump/duck opportunities. Their
+      // internal spacing varies too, while retaining a safe reaction window.
+      const secondType: Obstacle['type'] = makeAir ? 'ground' : 'air';
+      const comboRecoveryTicks = 50 + Math.floor(r() * 35);
+      const secondX = x0 + width + Math.ceil(s * comboRecoveryTicks + 100);
+      const secondW = secondType === 'air' ? 54 + Math.floor(r() * 20) : 32 + Math.floor(r() * 16);
+      this.obstacles.push({
+        x: secondX,
+        w: secondW,
+        h: secondType === 'air' ? 18 : 38 + Math.floor(r() * 25),
+        kind: Math.floor(r() * 4),
+        type: secondType,
       });
-      x += widths[i];
+      const afterCombo = Math.max(50, 68 - Math.floor(tier * 2));
+      gap = secondX - x0 + secondW + variedGap(afterCombo);
     }
-
-    // Minimum gap stays above one full jump cycle (~air px) minus the cluster, so every
-    // layout is still clearable; the random spread shrinks as the run gets longer.
-    const spread = (air * 0.95 + 160) * (1 - 0.55 * prog) * (1 - 0.2 * d);
-    const gap = Math.floor(air * 0.88 + 60 + r() * spread);
-    this.genX = x + gap;
+    this.genX = x0 + width + gap;
   }
 }
 
-/** Standard deviation helper for the human-variance heuristic (jump lead measured in ticks). */
 export function stdev(xs: number[]): number {
-  if (xs.length === 0) return 0;
-  let m = 0;
-  for (const v of xs) m += v;
-  m /= xs.length;
-  let s = 0;
-  for (const v of xs) s += (v - m) * (v - m);
-  return Math.sqrt(s / xs.length);
+  if (!xs.length) return 0;
+  let mean = 0;
+  for (const x of xs) mean += x;
+  mean /= xs.length;
+  let sum = 0;
+  for (const x of xs) sum += (x - mean) * (x - mean);
+  return Math.sqrt(sum / xs.length);
 }
-
 export interface ReplayResult {
-  ok: boolean;
-  reason?: string;
-  endTick: number;
-  score: number;
-  cleared: number;
-  jumps: number;
-  dist: number;
-  leadStdev: number | null;
-  leadSamples: number;
+  ok: boolean; reason?: string; endTick: number; score: number; cleared: number;
+  jumps: number; dist: number; leadStdev: number | null; leadSamples: number;
 }
-
-/**
- * Server-side verification: replay a recorded run from its seed.
- * `jumps` are the ticks at which a jump was *applied*; each must be physically possible.
- */
-export function replayRun(seed: number, jumps: number[], claimedEndTick: number): ReplayResult {
+export function replayRun(seed: number, inputs: number[], claimedEndTick: number): ReplayResult {
   const fail = (reason: string, sim?: Sim): ReplayResult => ({
-    ok: false,
-    reason,
-    endTick: sim?.tick ?? 0,
-    score: 0,
-    cleared: 0,
-    jumps: 0,
-    dist: 0,
-    leadStdev: null,
-    leadSamples: 0,
+    ok: false, reason, endTick: sim?.tick ?? 0, score: 0, cleared: 0, jumps: 0,
+    dist: 0, leadStdev: null, leadSamples: 0,
   });
-
-  if (!Number.isInteger(claimedEndTick) || claimedEndTick < 1 || claimedEndTick > MAX_TICKS) {
-    return fail('bad_end_tick');
-  }
-  if (jumps.length > MAX_JUMPS) return fail('too_many_jumps');
+  if (!Number.isInteger(claimedEndTick) || claimedEndTick < 1 || claimedEndTick > MAX_TICKS) return fail('bad_end_tick');
+  if (inputs.length > MAX_INPUTS) return fail('too_many_inputs');
+  const decoded = inputs.map(decodeInput);
+  if (decoded.some((v) => !v)) return fail('bad_input');
+  const events = decoded as { tick: number; type: 'jump' | 'duck-start' | 'duck-end' }[];
   let prev = -1;
-  for (const j of jumps) {
-    if (!Number.isInteger(j) || j < 0 || j >= claimedEndTick || j <= prev) return fail('bad_jump_list');
-    prev = j;
+  let jumpEvents = 0;
+  for (let i = 0; i < events.length; i++) {
+    const event = events[i];
+    // A terminal duck-end may be recorded at endTick because the game can
+    // finish on the same simulation step that a held duck causes a collision.
+    // It is consumed after the final simulated step and cannot affect physics.
+    const terminalRelease = event.tick === claimedEndTick &&
+      event.type === 'duck-end' && i === events.length - 1;
+    if (event.tick < 0 || event.tick > claimedEndTick ||
+        (event.tick === claimedEndTick && !terminalRelease) ||
+        event.tick <= prev) return fail('bad_input_order');
+    if (event.type === 'jump' && ++jumpEvents > MAX_JUMPS) return fail('too_many_jumps');
+    prev = event.tick;
   }
-
   const sim = new Sim(seed);
   const leads: number[] = [];
-  let ji = 0;
+  let ei = 0;
+  let duckHeld = false;
   while (!sim.dead && sim.tick < MAX_TICKS) {
-    const pressed = ji < jumps.length && jumps[ji] === sim.tick;
-    if (pressed) {
-      if (!sim.grounded) return fail('impossible_jump', sim);
-      const lead = sim.nextTreeLead();
-      if (lead !== null) leads.push(lead / sim.speed); // lead in ticks, speed-independent
-      ji++;
+    let jump = false;
+    while (ei < events.length && events[ei].tick === sim.tick) {
+      const event = events[ei++];
+      if (event.type === 'jump') {
+        if (!sim.grounded || duckHeld) return fail('impossible_jump', sim);
+        jump = true;
+        const lead = sim.nextTreeLead();
+        if (lead !== null) leads.push(lead / sim.speed);
+      } else if (event.type === 'duck-start') {
+        if (duckHeld) return fail('duplicate_duck_start', sim);
+        duckHeld = true;
+      } else {
+        if (!duckHeld) return fail('duck_not_active', sim);
+        duckHeld = false;
+      }
     }
-    sim.step(pressed);
+    sim.step(jump, duckHeld);
     if (sim.tick > claimedEndTick) return fail('end_tick_mismatch', sim);
   }
-  if (ji !== jumps.length) return fail('unused_jumps', sim);
   if (sim.tick !== claimedEndTick) return fail('end_tick_mismatch', sim);
-
+  // A release at the terminal tick closes a held duck without advancing the
+  // simulation. Every duck-start must have exactly one matching duck-end.
+  if (ei < events.length && events[ei].tick === claimedEndTick &&
+      events[ei].type === 'duck-end' && duckHeld) {
+    duckHeld = false;
+    ei++;
+  }
+  if (ei !== events.length) return fail('unused_inputs', sim);
+  if (duckHeld) return fail('unreleased_duck', sim);
   return {
-    ok: true,
-    endTick: sim.tick,
-    score: sim.score,
-    cleared: sim.cleared,
-    jumps: sim.jumpsApplied,
-    dist: Math.floor(sim.dist),
-    leadStdev: leads.length ? stdev(leads) : null,
-    leadSamples: leads.length,
+    ok: true, endTick: sim.tick, score: sim.score, cleared: sim.cleared,
+    jumps: sim.jumpsApplied, dist: Math.floor(sim.dist),
+    leadStdev: leads.length ? stdev(leads) : null, leadSamples: leads.length,
   };
 }

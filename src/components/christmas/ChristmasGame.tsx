@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Loader2, Lock, LogOut, Snowflake, Trophy } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { MAX_TICKS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y, levelForScore, MAX_LEVEL } from '@/lib/christmas/engine';
+import { MAX_TICKS, MAX_INPUTS, MAX_JUMPS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y, levelForScore, encodeDuckStart, encodeDuckEnd } from '@/lib/christmas/engine';
 import { validateName, validatePhone } from '@/lib/christmas/validation';
 import { drawBackdrop, drawSanta, drawTree, makeFlakes, themeAt, type Flake } from './sprites';
 
@@ -398,8 +398,14 @@ export default function ChristmasGame({
   const simRef = useRef<Sim | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const startLockRef = useRef(false);
+  // Encoded event log: non-negative values are jump ticks; negative values
+  // encode duck-start / duck-end ticks for deterministic server replay.
   const jumpsRef = useRef<number[]>([]);
   const jumpBufRef = useRef(0);
+  const duckRef = useRef(false);
+  const duckLoggedRef = useRef(false);
+  const swipeDuckTicksRef = useRef(0);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const flakesRef = useRef<Flake[]>([]);
   const countRef = useRef(3);
   const stageRef = useRef(0);
@@ -465,6 +471,21 @@ export default function ChristmasGame({
     const finish = (sim: Sim) => {
       const sessionId = sessionIdRef.current;
       if (!sessionId) return;
+      // Close a duck that was already recorded. The terminal release is
+      // replayed after the final simulation tick and uses the reserved slot.
+      if (duckLoggedRef.current) {
+        if (jumpsRef.current.length >= MAX_INPUTS) {
+          // Defensive fail-closed path: never submit a truncated input log.
+          setErrorMsg('Input limit reached before the run could be safely recorded. Please start a new run.');
+          phaseRef.current = 'error';
+          setPhase('error');
+          return;
+        }
+        jumpsRef.current.push(encodeDuckEnd(sim.tick));
+        duckLoggedRef.current = false;
+      }
+      duckRef.current = false;
+      swipeDuckTicksRef.current = 0;
       pendingSubmitRef.current = { sessionId, endTick: sim.tick, jumps: jumpsRef.current.slice() };
       setLiveScore(sim.score);
       void submit();
@@ -488,15 +509,38 @@ export default function ChristmasGame({
         acc += dt;
         while (acc >= TICK_MS && !sim.dead && sim.tick < MAX_TICKS) {
           acc -= TICK_MS;
+          // Log control-state changes on simulation ticks, not DOM event timing.
+          // This prevents two input events from receiving the same tick on quick taps.
+          const duckChanged = duckRef.current !== duckLoggedRef.current;
+          if (duckChanged) {
+            // beginDuck reserves one further slot for its mandatory release.
+            // If a release cannot be represented, fail closed rather than
+            // silently changing the replay state.
+            if (jumpsRef.current.length < MAX_INPUTS) {
+              jumpsRef.current.push(
+                duckRef.current ? encodeDuckStart(sim.tick) : encodeDuckEnd(sim.tick)
+              );
+              duckLoggedRef.current = duckRef.current;
+            }
+            // Require a fresh jump press after releasing duck; never replay two
+            // different actions on the same simulation tick.
+            if (!duckRef.current) jumpBufRef.current = 0;
+          }
           let press = false;
           if (jumpBufRef.current > 0) {
-            if (sim.grounded) {
-              press = true;
+            if (sim.grounded && !duckRef.current) {
+              if (jumpsRef.current.length < MAX_INPUTS && sim.jumpsApplied < MAX_JUMPS) {
+                press = true;
+                jumpsRef.current.push(sim.tick);
+              }
               jumpBufRef.current = 0;
             } else jumpBufRef.current--;
           }
-          if (press) jumpsRef.current.push(sim.tick);
-          sim.step(press);
+          sim.step(press, duckRef.current);
+          if (swipeDuckTicksRef.current > 0) {
+            swipeDuckTicksRef.current -= 1;
+            if (swipeDuckTicksRef.current === 0) endDuck();
+          }
         }
         if (sim.dead || sim.tick >= MAX_TICKS) {
           wasPlaying = false;
@@ -526,13 +570,13 @@ export default function ChristmasGame({
           if (sx + t.w < -40) continue;
           drawTree(ctx, sx, t, th, tk);
         }
-        drawSanta(ctx, sim.hgt, sim.grounded, sim.tick, th);
+        drawSanta(ctx, sim.hgt, sim.grounded, sim.tick, th, sim.ducking);
         if (sim.dead) {
           ctx.fillStyle = 'rgba(220,38,38,0.25)';
           ctx.fillRect(0, 0, WORLD_W, WORLD_H);
         }
       } else {
-        drawSanta(ctx, 0, true, tk, th);
+        drawSanta(ctx, 0, true, tk, th, false);
       }
 
       // HUD
@@ -548,9 +592,9 @@ export default function ChristmasGame({
       ctx.restore();
       ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.fillText(`TREES ${sim ? sim.cleared : 0}`, 20, 44);
+      ctx.fillText(`OBSTACLES ${sim ? sim.cleared : 0}`, 20, 44);
       ctx.fillStyle = glow;
-      ctx.fillText(`LEVEL ${th.index + 1}/${MAX_LEVEL} · ${th.name}`, 20, 60);
+      ctx.fillText(`LEVEL ${sim ? sim.level : th.index + 1} · ${th.name}`, 20, 60);
       ctx.textAlign = 'right';
       ctx.fillStyle = glow;
       ctx.fillText('CODE KOOTU · CHRISTMAS EDITION', WORLD_W - 20, GROUND_Y + 14);
@@ -582,22 +626,65 @@ export default function ChristmasGame({
   }, [canvasVisible]);
 
   /* ---- input ---- */
+  function beginDuck() {
+    const sim = simRef.current;
+    // Reserve two entries: one for duck-start and one for duck-end.
+    if (phaseRef.current !== 'playing' || !sim || duckRef.current ||
+        jumpsRef.current.length > MAX_INPUTS - 2) return;
+    duckRef.current = true;
+    swipeDuckTicksRef.current = 0;
+  }
+
+  function endDuck() {
+    if (!duckRef.current) return;
+    duckRef.current = false;
+  }
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const onKeyDown = (e: KeyboardEvent) => {
       if (phaseRef.current !== 'playing') return;
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW' ||
+          e.code === 'ArrowDown' || e.code === 'KeyS') e.preventDefault();
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
-        e.preventDefault();
         if (!e.repeat) jumpBufRef.current = JUMP_BUFFER_TICKS;
       }
+      if ((e.code === 'ArrowDown' || e.code === 'KeyS') && !e.repeat) beginDuck();
     };
-    window.addEventListener('keydown', onKey, { passive: false });
-    return () => window.removeEventListener('keydown', onKey);
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        endDuck();
+      }
+    };
+    const onBlur = () => endDuck();
+    window.addEventListener('keydown', onKeyDown, { passive: false });
+    window.addEventListener('keyup', onKeyUp, { passive: false });
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
   }, []);
 
-  const onPointer = (e: React.PointerEvent) => {
-    if (phaseRef.current === 'playing') {
-      e.preventDefault();
-      jumpBufRef.current = JUMP_BUFFER_TICKS;
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (phaseRef.current !== 'playing') return;
+    e.preventDefault();
+    pointerStartRef.current = { x: e.clientX, y: e.clientY };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* capture is optional */ }
+  };
+
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = pointerStartRef.current;
+    pointerStartRef.current = null;
+    if (phaseRef.current !== 'playing' || !start) return;
+    e.preventDefault();
+    const dy = e.clientY - start.y;
+    if (dy > 24) {
+      beginDuck();
+      swipeDuckTicksRef.current = 28; // short, timed duck for a downward swipe
+    } else {
+      jumpBufRef.current = JUMP_BUFFER_TICKS; // tap or upward swipe jumps
     }
   };
 
@@ -631,6 +718,10 @@ export default function ChristmasGame({
       simRef.current = new Sim(data.seed);
       jumpsRef.current = [];
       jumpBufRef.current = 0;
+      duckRef.current = false;
+      duckLoggedRef.current = false;
+      swipeDuckTicksRef.current = 0;
+      pointerStartRef.current = null;
       countRef.current = 3;
       setCountdown(3);
       setLiveScore(0);
@@ -746,7 +837,7 @@ export default function ChristmasGame({
           </div>
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">Santa Tree <span className="text-[#EF4444]">Jump</span></h1>
           <p className="mt-3 text-xs sm:text-sm text-white/60 max-w-xl mx-auto">
-            Jump the Christmas trees. Space / ↑ / W or tap to jump. Runs are replayed and verified on the server before they hit the board.
+            Jump over trees and duck under flying ornaments. Space / ↑ / W or tap to jump · hold ↓ / S or swipe down to duck. Every run is replayed and verified on the server.
           </p>
         </div>
 
@@ -771,8 +862,10 @@ export default function ChristmasGame({
               <Frame>
                 <div
                   className="relative w-full aspect-[8/3] select-none overflow-hidden"
-                  style={{ touchAction: 'manipulation' }}
-                  onPointerDown={onPointer}
+                  style={{ touchAction: 'none' }}
+                  onPointerDown={onPointerDown}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={() => { pointerStartRef.current = null; endDuck(); }}
                 >
                   <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-label="Santa Tree Jump game" role="img" />
 
@@ -834,6 +927,27 @@ export default function ChristmasGame({
                   )}
                 </div>
               </Frame>
+              <div className="mt-3 flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={!interactive}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* optional */ }
+                    beginDuck();
+                  }}
+                  onPointerUp={endDuck}
+                  onPointerCancel={endDuck}
+                  onLostPointerCapture={endDuck}
+                  className="flex-1 border border-white/20 bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-40 py-3 text-[11px] font-bold tracking-[0.2em] uppercase text-white"
+                  aria-label="Hold to duck under flying obstacles"
+                >
+                  ↓ Hold to duck
+                </button>
+                <span className="text-[10px] leading-relaxed font-mono text-white/45">
+                  Tap / swipe up to jump · swipe down or hold ↓ to duck
+                </span>
+              </div>
               <p className="mt-3 text-[11px] font-mono text-white/40 flex items-center gap-2">
                 <Lock className="h-3 w-3" /> Signed in as {sessionEmail} · score is computed on the server, not in your browser.
               </p>
