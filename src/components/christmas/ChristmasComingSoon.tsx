@@ -15,6 +15,8 @@ export default function ChristmasComingSoon() {
   const [ready, setReady] = useState(false);
   const [time, setTime] = useState<Remaining>(() => remaining(UNLOCK_AT - Date.now()));
   const [members, setMembers] = useState<number | null>(null);
+  const [videoReady, setVideoReady] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
   useEffect(() => {
     const boot = window.setTimeout(() => setReady(true), 1050);
     const tick = window.setInterval(() => setTime(remaining(UNLOCK_AT - Date.now())), 1000);
@@ -45,19 +47,19 @@ export default function ChristmasComingSoon() {
         <div className="mx-auto mt-9 max-w-3xl rounded-[2rem] border border-amber-100/15 bg-gradient-to-br from-[#17241a]/90 via-[#0d140f]/95 to-[#17100e]/90 p-3 shadow-[0_24px_100px_rgba(0,0,0,.45)] sm:p-5">
           <div className="relative flex aspect-[16/7] min-h-[150px] items-center justify-center overflow-hidden rounded-[1.4rem] border border-white/10" style={{background:'radial-gradient(ellipse at 50% 90%,rgba(40,92,54,.55),transparent 55%),linear-gradient(145deg,#18261b,#090e0b 55%,#241316)'}}>
             <div aria-hidden className="absolute bottom-0 left-0 right-0 h-1/2 opacity-40" style={{background:'linear-gradient(transparent,rgba(4,8,5,.9))'}}/>
-            <div className="absolute inset-x-0 top-7 flex justify-center gap-8 text-amber-100/40"><Sparkles className="h-4 w-4"/><Snowflake className="h-3 w-3"/><Sparkles className="h-4 w-4"/></div>
-            <div className="relative z-10 px-4"><div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full border border-amber-100/35 bg-black/25"><LockKeyhole className="h-5 w-5 text-amber-100/80"/></div><p className="font-serif text-xl italic text-amber-50/90 sm:text-2xl">A Christmas transmission is being prepared</p><p className="mt-2 text-[8px] uppercase tracking-[.32em] text-amber-100/45">Your preview will appear here</p></div>
+            <div className="absolute inset-x-0 top-7 flex justify-center gap-8 text-amber-100/40"><Sparkles className="h-4 w-4"/><Snowflake className="h-3 w-3"/><Sparkles className="h-4 w-4"/></div>}
+            {!videoReady && <div className="relative z-10 px-4"><div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full border border-amber-100/35 bg-black/25"><LockKeyhole className="h-5 w-5 text-amber-100/80"/></div><p className="font-serif text-xl italic text-amber-50/90 sm:text-2xl">A Christmas transmission is being prepared</p><p className="mt-2 text-[8px] uppercase tracking-[.32em] text-amber-100/45">Your preview will appear here</p></div>}
             <span className="absolute bottom-3 right-4 text-[8px] uppercase tracking-[.25em] text-white/25">Coming soon</span>
           </div>
           <p className="px-2 pb-1 pt-4 text-[10px] tracking-[.08em] text-[#d5d1c2]/45">The little film is still being wrapped. Until then, keep an eye on our Christmas dispatch.</p>
         </div>
 
         <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
-          <a href="https://www.instagram.com/code_kootu" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full border border-amber-100/30 bg-amber-100/[.08] px-6 py-3 text-[10px] font-semibold uppercase tracking-[.22em] text-amber-50 transition hover:border-amber-100/60 hover:bg-amber-100/[.13]"><Instagram className="h-4 w-4"/>Stay tuned on Instagram</a>
+          <a href="https://www.instagram.com/code_kootu" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full border border-amber-100/30 bg-amber-100/[.08] px-6 py-3 text-[10px] font-semibold uppercase tracking-[.22em] text-amber-50 transition hover:border-amber-100/60 hover:bg-amber-100/[.13]"><Instagram className="h-4 w-4"/>Stay tuned on Insta</a>
           <span className="text-[9px] uppercase tracking-[.2em] text-white/30">A new chapter opens December 18</span>
         </div>
         <p className="mt-5 text-[9px] tracking-[.18em] text-emerald-100/40">{members === null ? "COUNTING THE WORKSHOP CREW…" : `${members.toLocaleString()} MEMBERS IN THE WORKSHOP`}</p>
-        <p className="mt-4 text-[9px] tracking-[.22em] text-white/25">MADE WITH A LITTLE MAGIC BY CODE KOOTU</p>
+        <Link href="/christmas-game/terms" className="mt-4 inline-block text-[8px] tracking-[.18em] text-white/15 transition hover:text-amber-100/50">PARTICIPATION TERMS</Link>\n        <p className="mt-3 text-[9px] tracking-[.22em] text-white/25">MADE WITH A LITTLE MAGIC BY CODE KOOTU</p>
       </section>
     </main>
   );
