@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { canAccessChristmasGame } from '@/lib/christmas/launch';
 
 const NO_STORE = {
   'Cache-Control': 'no-store, max-age=0',
@@ -76,6 +77,6 @@ export async function requireUser() {
     data: { user },
     error,
   } = await supabase.auth.getUser();
-  if (error || !user || !user.email) return { supabase, user: null as null };
+  if (error || !user || !user.email || !canAccessChristmasGame(user)) return { supabase, user: null as null };
   return { supabase, user: { id: user.id, email: user.email.toLowerCase() } };
 }
