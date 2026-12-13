@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Instagram, LockKeyhole, Snowflake, Sparkles } from 'lucide-react';
+import { Instagram, Youtube, LockKeyhole, Snowflake, Sparkles } from 'lucide-react';
 
 const UNLOCK_AT = new Date('2026-12-18T00:00:00+05:30').getTime();
 type Remaining = { days: number; hours: number; minutes: number; seconds: number };
@@ -80,8 +80,11 @@ export default function ChristmasComingSoon() {
               <span className="text-[9px] font-mono uppercase tracking-[.12em] text-white/45">{members === null ? 'Counting players…' : `${members.toLocaleString()} members so far`}</span>
             </div>
             <div className="mt-5 flex flex-col items-center gap-3 sm:flex-row md:items-start">
-              <a href="https://www.instagram.com/code_kootu" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center gap-2 border border-[#e0231c]/70 bg-[#e0231c] px-6 text-[10px] font-extrabold uppercase tracking-[.18em] text-white transition hover:bg-[#c91f19]">
-                <Instagram className="h-4 w-4" /> Stay tuned on Insta
+              <a href="https://www.instagram.com/code_kootu" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-center gap-2 border border-[#e0231c]/70 bg-[#e0231c] px-5 text-[10px] font-extrabold uppercase tracking-[.18em] text-white transition hover:bg-[#c91f19]">
+                <Instagram className="h-4 w-4" /> Instagram
+              </a>
+              <a href="https://www.youtube.com/channel/UCgYINzq9yyH26bQ1mYJcDcg/" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-center gap-2 border border-white/20 bg-white/[.04] px-5 text-[10px] font-extrabold uppercase tracking-[.18em] text-white/80 transition hover:border-white/40 hover:bg-white/[.08]">
+                <Youtube className="h-4 w-4" /> YouTube
               </a>
               <span className="inline-flex items-center gap-2 text-[9px] uppercase tracking-[.15em] text-white/35"><LockKeyhole className="h-3 w-3" /> The game is under wraps</span>
             </div>
@@ -95,19 +98,14 @@ export default function ChristmasComingSoon() {
                 <span className="flex items-center gap-1.5 text-[8px] font-mono uppercase tracking-widest text-[#e0231c]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#e0231c]" /> Incoming</span>
               </div>
               <div className="relative aspect-[16/9] overflow-hidden border border-white/10 bg-[#05070a]" style={{ backgroundImage: 'radial-gradient(ellipse at 50% 85%, rgba(224,35,28,.18), transparent 52%), linear-gradient(rgba(223,231,224,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(223,231,224,.05) 1px, transparent 1px)', backgroundSize: 'auto,28px 28px,28px 28px' }}>
-                <video className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${videoReady && !videoFailed ? 'opacity-100' : 'opacity-0'}`} muted autoPlay loop playsInline preload="metadata" poster="/christmas/poster.webp" onCanPlay={() => setVideoReady(true)} onError={() => setVideoFailed(true)}>
+                <img
+                  src="/christmas/poster.webp"
+                  alt="Santa Tree Jump Christmas teaser poster"
+                  className="absolute inset-0 h-full w-full object-contain"
+                />
+                <video className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ${videoReady && !videoFailed ? 'opacity-100' : 'opacity-0'}`} muted autoPlay loop playsInline preload="metadata" poster="/christmas/poster.webp" onCanPlay={() => setVideoReady(true)} onError={() => setVideoFailed(true)}>
                   <source src="/christmas/teaser.mp4" type="video/mp4" />
                 </video>
-                {!videoReady && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
-                    <div className="relative mb-3 grid h-14 w-14 place-items-center border border-[#e0231c]/55 bg-[#e0231c]/10 text-[#e0231c]">
-                      <Snowflake className="h-7 w-7" />
-                      <Sparkles className="absolute -right-2 -top-2 h-4 w-4 text-white/65" />
-                    </div>
-                    <p className="text-[clamp(1.05rem,2.4vw,1.8rem)] font-black uppercase tracking-[.08em] text-white">Something’s loading…</p>
-                    <p className="mt-2 text-[8px] font-mono uppercase tracking-[.24em] text-white/35">Santa is preparing the run</p>
-                  </div>
-                )}
                 <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/70 to-transparent" />
                 <span className="absolute bottom-3 right-3 text-[8px] font-mono uppercase tracking-[.2em] text-white/45">CODE KOOTU // XMAS 26</span>
               </div>
