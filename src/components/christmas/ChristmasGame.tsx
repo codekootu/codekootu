@@ -883,7 +883,7 @@ export default function ChristmasGame({
                             <input type="checkbox" required checked={socialConfirmed} onChange={(e) => setSocialConfirmed(e.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-[#DC2626]" />
                             <span><strong className="block text-white">Before you play</strong>I have liked, shared and commented on the Christmas reel, and followed <strong className="text-white">@code_kootu</strong>. <Link href="/christmas-game/terms" className="text-[#EF4444] underline underline-offset-2">Read terms</Link>.</span>
                           </label>
-                          <button onClick={() => { if (!socialConfirmed) { setErrorMsg('Please tick the Instagram-actions confirmation above before starting.'); return; } void startRun(); }} disabled={phase === 'starting'} className={btnPrimary}>{phase === 'starting' ? <><Loader2 className="h-4 w-4 animate-spin" /> Starting…</> : <>Start run <ArrowRight className="h-4 w-4" /></>}</button>
+                          <button onClick={() => void startRun()} disabled={!socialConfirmed || phase === 'starting'} className={btnPrimary}>{phase === 'starting' ? <><Loader2 className="h-4 w-4 animate-spin" /> Starting…</> : <>Start run <ArrowRight className="h-4 w-4" /></>}</button>
                           {!socialConfirmed && <p className="text-[9px] font-mono text-white/35">Tick the confirmation to enable your run.</p>}
                           <div>
                             <button onClick={() => setEditing(true)} className="text-[11px] font-mono text-white/50 hover:text-white underline">Edit player details</button>
