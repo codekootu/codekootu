@@ -1,35 +1,26 @@
 import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
 import ChristmasGame from '@/components/christmas/ChristmasGame';
+import ChristmasComingSoon from '@/components/christmas/ChristmasComingSoon';
+import { canAccessChristmasGame } from '@/lib/christmas/launch';
 
 export const dynamic = 'force-dynamic';
-
 export const metadata: Metadata = {
   title: 'Santa Tree Jump — Code Kootu Christmas Edition',
-  description: 'Help Santa jump the Christmas trees. Members-only mini-game with a live Top 20 leaderboard.',
+  description: 'A little Christmas arcade challenge from Code Kootu.',
   robots: { index: false },
 };
 
 export default async function ChristmasGamePage() {
   const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data: { user } } = await supabase.auth.getUser();
+  // The launch decision is made on the server; a client clock or supplied email cannot unlock it.
+  if (!canAccessChristmasGame(user)) return <ChristmasComingSoon />;
 
   let profile: { displayName: string; phone: string } | null = null;
   if (user) {
-    const { data } = await supabase
-      .from('game_profiles')
-      .select('display_name, phone')
-      .eq('user_id', user.id)
-      .maybeSingle();
+    const { data } = await supabase.from('game_profiles').select('display_name, phone').eq('user_id', user.id).maybeSingle();
     if (data) profile = { displayName: data.display_name, phone: data.phone };
   }
-
-  return (
-    <ChristmasGame
-      sessionEmail={user?.email?.toLowerCase() ?? null}
-      initialProfile={profile}
-    />
-  );
+  return <ChristmasGame sessionEmail={user?.email?.toLowerCase() ?? null} initialProfile={profile} />;
 }

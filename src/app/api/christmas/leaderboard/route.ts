@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Leaderboard (best run per player; ties broken by earliest timestamp). No emails/phones.
- * Default: top 20.  ?all=1 : everyone (up to 1000).
+ * Default: top 5.  ?all=1 : everyone (up to 1000).
  */
 export async function GET(req: NextRequest) {
   const { supabase, user } = await requireUser();
@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
 
   const all = req.nextUrl.searchParams.get('all') === '1';
   const [top, me] = await Promise.all([
-    supabase.rpc('christmas_leaderboard', { p_limit: all ? 1000 : 20, p_offset: 0 }),
+    supabase.rpc('christmas_leaderboard', { p_limit: all ? 1000 : 5, p_offset: 0 }),
     supabase.rpc('christmas_my_standing'),
   ]);
   if (top.error) {
