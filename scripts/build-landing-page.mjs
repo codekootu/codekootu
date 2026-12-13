@@ -495,6 +495,7 @@ const SECTION_CONTENT = {
     <div><h4>Connect</h4><ul>
       <li><a href="https://github.com/codekootu" target="_blank" rel="noopener" data-cursor>GitHub</a></li>
       <li><a href="https://www.instagram.com/code_kootu" target="_blank" rel="noopener" data-cursor>Instagram</a></li>
+      <li><a href="https://www.youtube.com/channel/UCgYINzq9yyH26bQ1mYJcDcg/" target="_blank" rel="noopener noreferrer" data-cursor>YouTube</a></li>
       <li><a href="mailto:codekootu@gmail.com" data-cursor>Contact Us</a></li>
       <li><a target="_top" href="/privacy" data-cursor>Privacy Policy</a></li>
       <li><a target="_top" href="/terms" data-cursor>Terms of Service</a></li>
