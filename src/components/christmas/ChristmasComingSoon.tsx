@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Instagram, LockKeyhole, Snowflake, Sparkles, TreePine } from 'lucide-react';
+import { Instagram, LockKeyhole, Snowflake, Sparkles } from 'lucide-react';
 
 const UNLOCK_AT = new Date('2026-12-18T00:00:00+05:30').getTime();
 type Remaining = { days: number; hours: number; minutes: number; seconds: number };
@@ -17,52 +17,113 @@ export default function ChristmasComingSoon() {
   const [members, setMembers] = useState<number | null>(null);
   const [videoReady, setVideoReady] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
+
   useEffect(() => {
-    const boot = window.setTimeout(() => setReady(true), 1050);
+    const boot = window.setTimeout(() => setReady(true), 650);
     const tick = window.setInterval(() => setTime(remaining(UNLOCK_AT - Date.now())), 1000);
-    fetch('/api/christmas/stats', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => { if (d && Number.isFinite(d.membersSoFar)) setMembers(d.membersSoFar); }).catch(() => {});
+    fetch('/api/christmas/stats', { cache: 'no-store' })
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => { if (d && Number.isFinite(d.membersSoFar)) setMembers(d.membersSoFar); })
+      .catch(() => {});
     return () => { window.clearTimeout(boot); window.clearInterval(tick); };
   }, []);
 
-  if (!ready) return <main className="min-h-[100svh] grid place-items-center overflow-hidden bg-[#070b09] text-[#e9e2c9]"><div className="text-center"><div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-full border border-amber-100/20 bg-emerald-950/50 shadow-[0_0_70px_rgba(212,175,55,.13)]"><Snowflake className="h-6 w-6 animate-spin text-amber-200" style={{ animationDuration: '12s' }} /></div><p className="text-[9px] uppercase tracking-[.48em] text-amber-100/55">Code Kootu · Winter Atelier</p><div className="mx-auto mt-5 h-px w-36 overflow-hidden bg-white/10"><div className="h-full w-1/2 animate-pulse bg-amber-200/70" /></div></div></main>;
+  if (!ready) return (
+    <main className="grid h-[100svh] place-items-center overflow-hidden bg-[#05070a] text-[#dfe7e0]">
+      <div className="text-center">
+        <Snowflake className="mx-auto mb-4 h-7 w-7 animate-spin text-[#e0231c]" style={{ animationDuration: '8s' }} />
+        <p className="text-[9px] font-bold uppercase tracking-[.42em] text-white/45">Code Kootu · Christmas Edition</p>
+      </div>
+    </main>
+  );
+
+  const units = [['DAYS', time.days], ['HRS', time.hours], ['MIN', time.minutes], ['SEC', time.seconds]] as const;
 
   return (
-    <main className="relative isolate flex min-h-[100svh] items-center justify-center overflow-hidden bg-[#070b09] px-5 py-8 text-[#eee8d6] selection:bg-amber-200/20">
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{background:'radial-gradient(ellipse at 50% 8%, rgba(35,83,57,.40), transparent 42%), radial-gradient(ellipse at 8% 85%, rgba(111,27,35,.20), transparent 38%), radial-gradient(ellipse at 92% 75%, rgba(176,137,54,.12), transparent 34%)'}} />
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 opacity-[.13]" style={{backgroundImage:'linear-gradient(rgba(230,214,170,.16) 1px,transparent 1px),linear-gradient(90deg,rgba(230,214,170,.16) 1px,transparent 1px)',backgroundSize:'64px 64px',maskImage:'radial-gradient(ellipse at center,black,transparent 78%)'}} />
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden -z-10">{Array.from({length:22},(_,i)=><span key={i} className="absolute block h-1 w-1 rounded-full bg-amber-100/60 animate-pulse" style={{left:`${(i*47)%100}%`,top:`${(i*31)%100}%`,animationDelay:`${(i%7)*.7}s`,animationDuration:`${3+(i%4)}s`}} />)}</div>
+    <main className="relative isolate h-[100svh] min-h-0 overflow-hidden bg-[#05070a] px-4 py-3 text-[#dfe7e0] sm:px-7 sm:py-5">
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ backgroundImage: 'radial-gradient(ellipse at 15% 15%, rgba(224,35,28,.15), transparent 38%), radial-gradient(ellipse at 85% 80%, rgba(224,35,28,.08), transparent 38%), linear-gradient(rgba(223,231,224,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(223,231,224,.035) 1px, transparent 1px)', backgroundSize: 'auto,auto,34px 34px,34px 34px' }} />
+      <div aria-hidden className="pointer-events-none absolute -left-24 top-1/3 -z-10 h-64 w-64 rounded-full bg-[#e0231c]/[.07] blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -right-24 bottom-0 -z-10 h-72 w-72 rounded-full bg-white/[.035] blur-3xl" />
 
-      <section className="mx-auto w-full max-w-5xl text-center">
-        <div className="mb-7 flex items-center justify-center gap-3 text-[9px] font-medium uppercase tracking-[.42em] text-amber-100/60"><span className="h-px w-9 bg-amber-200/30"/>THE CODE KOOTU CHRISTMAS EDITION<span className="h-px w-9 bg-amber-200/30"/></div>
-        <div className="relative mx-auto mb-7 grid h-20 w-20 place-items-center rounded-full border border-amber-100/25 bg-gradient-to-b from-emerald-900/60 to-[#101a13] shadow-[0_0_90px_rgba(198,161,76,.13)]">
-          <TreePine className="h-9 w-9 text-amber-100" strokeWidth={1.1}/><span className="absolute -right-1 -top-1 text-amber-200"><Sparkles className="h-5 w-5"/></span>
-        </div>
-        <p className="mb-3 text-[10px] uppercase tracking-[.5em] text-emerald-200/75">A little wonder is on its way</p>
-        <h1 className="font-serif text-5xl font-light tracking-[.035em] text-[#f2ead5] sm:text-7xl">The season of <span className="italic text-amber-200">wonder</span></h1>
-        <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-[#d5d1c2]/65 sm:text-base">Something special is being prepared behind the workshop doors. The lights are on, the snow is falling, and the countdown has begun.</p>
+      <div className="mx-auto flex h-full w-full max-w-6xl flex-col">
+        <header className="flex shrink-0 items-center justify-between border-b border-white/10 pb-3">
+          <Link href="/" className="flex items-center gap-2.5" aria-label="Code Kootu home">
+            <span className="grid h-8 w-8 place-items-center border border-[#e0231c]/55 bg-[#e0231c]/10 text-[#e0231c]"><Snowflake className="h-4 w-4" /></span>
+            <span className="text-[11px] font-extrabold uppercase tracking-[.24em] text-white">CODE KOOTU</span>
+          </Link>
+          <span className="text-[8px] font-bold uppercase tracking-[.28em] text-white/35 sm:text-[9px]">A Christmas special · 2026</span>
+        </header>
 
-        <div className="mx-auto mt-9 grid max-w-lg grid-cols-4 gap-2 sm:gap-4" aria-label="Countdown to December 18">
-          {([['DAYS',time.days],['HOURS',time.hours],['MINUTES',time.minutes],['SECONDS',time.seconds]] as const).map(([label,value])=><div key={label} className="border border-amber-100/15 bg-[#101710]/75 px-2 py-4 shadow-[inset_0_1px_rgba(255,255,255,.04)] sm:px-4 sm:py-5"><div className="font-serif text-3xl tabular-nums text-amber-100 sm:text-4xl">{String(value).padStart(2,'0')}</div><div className="mt-2 text-[8px] tracking-[.3em] text-amber-100/45">{label}</div></div>)}
-        </div>
-        <div className="mx-auto mt-9 max-w-3xl rounded-[2rem] border border-amber-100/15 bg-gradient-to-br from-[#17241a]/90 via-[#0d140f]/95 to-[#17100e]/90 p-3 shadow-[0_24px_100px_rgba(0,0,0,.45)] sm:p-5">
-          <div className="relative flex aspect-[16/7] min-h-[150px] items-center justify-center overflow-hidden rounded-[1.4rem] border border-white/10" style={{background:'radial-gradient(ellipse at 50% 90%,rgba(40,92,54,.55),transparent 55%),linear-gradient(145deg,#18261b,#090e0b 55%,#241316)'}}>
-            <video className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${videoReady && !videoFailed ? "opacity-100" : "opacity-0"}`} muted autoPlay loop playsInline preload="metadata" onCanPlay={() => setVideoReady(true)} onError={() => setVideoFailed(true)}><source src="/christmas/teaser.mp4" type="video/mp4" /></video>
-            <div aria-hidden className="absolute bottom-0 left-0 right-0 h-1/2 opacity-40" style={{background:'linear-gradient(transparent,rgba(4,8,5,.9))'}}/>
-            <div className="absolute inset-x-0 top-7 flex justify-center gap-8 text-amber-100/40"><Sparkles className="h-4 w-4"/><Snowflake className="h-3 w-3"/><Sparkles className="h-4 w-4"/></div>
-            {!videoReady && <div className="relative z-10 px-4"><div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full border border-amber-100/35 bg-black/25"><LockKeyhole className="h-5 w-5 text-amber-100/80"/></div><p className="font-serif text-xl italic text-amber-50/90 sm:text-2xl">A Christmas transmission is being prepared</p><p className="mt-2 text-[8px] uppercase tracking-[.32em] text-amber-100/45">Your preview will appear here</p></div>}
-            <span className="absolute bottom-3 right-4 text-[8px] uppercase tracking-[.25em] text-white/25">Coming soon</span>
+        <section className="grid min-h-0 flex-1 content-center items-center gap-5 py-4 md:grid-cols-[1.02fr_.98fr] md:gap-9 md:py-5">
+          <div className="flex min-h-0 flex-col justify-center text-center md:text-left">
+            <div className="mb-3 inline-flex items-center justify-center gap-2 text-[9px] font-bold uppercase tracking-[.3em] text-[#e0231c] md:justify-start">
+              <span className="h-px w-6 bg-[#e0231c]/70" /> THE CHRISTMAS DROP <span className="h-px w-6 bg-[#e0231c]/70" />
+            </div>
+            <h1 className="font-sans text-[clamp(2.25rem,6vw,5.2rem)] font-black leading-[.92] tracking-[-.065em] text-white">
+              SANTA TREE<br /><span className="text-[#e0231c]">JUMP.</span>
+            </h1>
+            <p className="mx-auto mt-4 max-w-md text-xs leading-6 text-[#dfe7e0]/65 sm:text-sm md:mx-0">
+              A little Christmas chaos is coming. Get ready to jump, dodge, and climb your way onto the leaderboard.
+            </p>
+
+            <div className="mt-5 grid grid-cols-4 gap-2 sm:mt-6 sm:max-w-md sm:gap-3">
+              {units.map(([label, value]) => (
+                <div key={label} className="border border-white/15 bg-white/[.035] px-1 py-3 sm:py-4">
+                  <div className="font-mono text-2xl font-bold tabular-nums text-white sm:text-3xl">{String(value).padStart(2, '0')}</div>
+                  <div className="mt-1 text-[8px] font-bold tracking-[.2em] text-white/35">{label}</div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 md:justify-start">
+              <span className="inline-flex items-center gap-2 text-[9px] font-mono uppercase tracking-[.12em] text-white/45"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#e0231c]" /> Unlocks 18.12.2026 · 12:00 AM IST</span>
+              <span className="text-white/15">/</span>
+              <span className="text-[9px] font-mono uppercase tracking-[.12em] text-white/45">{members === null ? 'Counting players…' : `${members.toLocaleString()} members so far`}</span>
+            </div>
+            <div className="mt-5 flex flex-col items-center gap-3 sm:flex-row md:items-start">
+              <a href="https://www.instagram.com/code_kootu" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center gap-2 border border-[#e0231c]/70 bg-[#e0231c] px-6 text-[10px] font-extrabold uppercase tracking-[.18em] text-white transition hover:bg-[#c91f19]">
+                <Instagram className="h-4 w-4" /> Stay tuned on Insta
+              </a>
+              <span className="inline-flex items-center gap-2 text-[9px] uppercase tracking-[.15em] text-white/35"><LockKeyhole className="h-3 w-3" /> The game is under wraps</span>
+            </div>
           </div>
-          <p className="px-2 pb-1 pt-4 text-[10px] tracking-[.08em] text-[#d5d1c2]/45">The little film is still being wrapped. Until then, keep an eye on our Christmas dispatch.</p>
-        </div>
 
-        <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
-          <a href="https://www.instagram.com/code_kootu" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full border border-amber-100/30 bg-amber-100/[.08] px-6 py-3 text-[10px] font-semibold uppercase tracking-[.22em] text-amber-50 transition hover:border-amber-100/60 hover:bg-amber-100/[.13]"><Instagram className="h-4 w-4"/>Stay tuned on Insta</a>
-          <span className="text-[9px] uppercase tracking-[.2em] text-white/30">A new chapter opens December 18</span>
-        </div>
-        <p className="mt-5 text-[9px] tracking-[.18em] text-emerald-100/40">{members === null ? "COUNTING THE WORKSHOP CREW…" : `${members.toLocaleString()} MEMBERS IN THE WORKSHOP`}</p>
-        <Link href="/christmas-game/terms" className="mt-4 inline-block text-[8px] tracking-[.18em] text-white/15 transition hover:text-amber-100/50">PARTICIPATION TERMS</Link>
-        <p className="mt-3 text-[9px] tracking-[.22em] text-white/25">MADE WITH A LITTLE MAGIC BY CODE KOOTU</p>
-      </section>
+          <div className="relative mx-auto w-full max-w-xl md:max-w-none">
+            <div className="absolute -inset-2 border border-[#e0231c]/15" />
+            <div className="relative border border-white/15 bg-[#0b0e12] p-2 sm:p-3">
+              <div className="mb-2 flex items-center justify-between px-1">
+                <span className="text-[8px] font-bold uppercase tracking-[.25em] text-white/40">Transmission // 001</span>
+                <span className="flex items-center gap-1.5 text-[8px] font-mono uppercase tracking-widest text-[#e0231c]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#e0231c]" /> Incoming</span>
+              </div>
+              <div className="relative aspect-[16/9] overflow-hidden border border-white/10 bg-[#05070a]" style={{ backgroundImage: 'radial-gradient(ellipse at 50% 85%, rgba(224,35,28,.18), transparent 52%), linear-gradient(rgba(223,231,224,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(223,231,224,.05) 1px, transparent 1px)', backgroundSize: 'auto,28px 28px,28px 28px' }}>
+                <video className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${videoReady && !videoFailed ? 'opacity-100' : 'opacity-0'}`} muted autoPlay loop playsInline preload="metadata" poster="/christmas/poster.webp" onCanPlay={() => setVideoReady(true)} onError={() => setVideoFailed(true)}>
+                  <source src="/christmas/teaser.mp4" type="video/mp4" />
+                </video>
+                {!videoReady && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
+                    <div className="relative mb-3 grid h-14 w-14 place-items-center border border-[#e0231c]/55 bg-[#e0231c]/10 text-[#e0231c]">
+                      <Snowflake className="h-7 w-7" />
+                      <Sparkles className="absolute -right-2 -top-2 h-4 w-4 text-white/65" />
+                    </div>
+                    <p className="text-[clamp(1.05rem,2.4vw,1.8rem)] font-black uppercase tracking-[.08em] text-white">Something’s loading…</p>
+                    <p className="mt-2 text-[8px] font-mono uppercase tracking-[.24em] text-white/35">Santa is preparing the run</p>
+                  </div>
+                )}
+                <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/70 to-transparent" />
+                <span className="absolute bottom-3 right-3 text-[8px] font-mono uppercase tracking-[.2em] text-white/45">CODE KOOTU // XMAS 26</span>
+              </div>
+              <div className="mt-2 flex items-center justify-between px-1">
+                <span className="text-[8px] uppercase tracking-[.18em] text-white/30">A challenge is taking shape</span>
+                <span className="text-[8px] font-mono text-white/25">18—12—26</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <footer className="flex shrink-0 items-center justify-between border-t border-white/10 pt-3">
+          <Link href="/christmas-game/terms" className="text-[8px] font-bold uppercase tracking-[.2em] text-white/30 transition hover:text-white/70">Terms & conditions</Link>
+          <span className="inline-flex items-center gap-1.5 text-[8px] uppercase tracking-[.2em] text-white/25"><Sparkles className="h-3 w-3 text-[#e0231c]/70" /> Made by Code Kootu</span>
+        </footer>
+      </div>
     </main>
   );
 }
