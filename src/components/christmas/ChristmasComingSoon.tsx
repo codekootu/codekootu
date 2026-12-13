@@ -14,9 +14,11 @@ function remaining(ms: number): Remaining {
 export default function ChristmasComingSoon() {
   const [ready, setReady] = useState(false);
   const [time, setTime] = useState<Remaining>(() => remaining(UNLOCK_AT - Date.now()));
+  const [members, setMembers] = useState<number | null>(null);
   useEffect(() => {
     const boot = window.setTimeout(() => setReady(true), 1050);
     const tick = window.setInterval(() => setTime(remaining(UNLOCK_AT - Date.now())), 1000);
+    fetch('/api/christmas/stats', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => { if (d && Number.isFinite(d.membersSoFar)) setMembers(d.membersSoFar); }).catch(() => {});
     return () => { window.clearTimeout(boot); window.clearInterval(tick); };
   }, []);
 
@@ -54,7 +56,8 @@ export default function ChristmasComingSoon() {
           <a href="https://www.instagram.com/code_kootu" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full border border-amber-100/30 bg-amber-100/[.08] px-6 py-3 text-[10px] font-semibold uppercase tracking-[.22em] text-amber-50 transition hover:border-amber-100/60 hover:bg-amber-100/[.13]"><Instagram className="h-4 w-4"/>Stay tuned on Instagram</a>
           <span className="text-[9px] uppercase tracking-[.2em] text-white/30">A new chapter opens December 18</span>
         </div>
-        <p className="mt-8 text-[9px] tracking-[.22em] text-white/25">MADE WITH A LITTLE MAGIC BY CODE KOOTU</p>
+        <p className="mt-5 text-[9px] tracking-[.18em] text-emerald-100/40">{members === null ? "COUNTING THE WORKSHOP CREW…" : `${members.toLocaleString()} MEMBERS IN THE WORKSHOP`}</p>
+        <p className="mt-4 text-[9px] tracking-[.22em] text-white/25">MADE WITH A LITTLE MAGIC BY CODE KOOTU</p>
       </section>
     </main>
   );
