@@ -76,7 +76,7 @@ function Leaderboard({ rows, me, loading, total }: { rows: Row[]; me: Standing |
   const [open, setOpen] = useState(false);
   const [allRows, setAllRows] = useState<Row[] | null>(null);
   const [allLoading, setAllLoading] = useState(false);
-  const top = rows.slice(0, 20);
+  const top = rows.slice(0, 5);
   const meInTop = top.some((r) => r.isMe);
   const count = Math.max(total, me?.total ?? 0, rows.length);
 
@@ -104,13 +104,13 @@ function Leaderboard({ rows, me, loading, total }: { rows: Row[]; me: Standing |
     if (next) void loadAll();
   }
 
-  const rest = (allRows ?? []).filter((r) => r.place > 20);
+  const rest = (allRows ?? []).filter((r) => r.place > 5);
 
   return (
     <Frame className="p-5">
       <div className="flex items-center gap-2 mb-4">
         <Trophy className="h-4 w-4 text-[#EF4444]" />
-        <h2 className="text-xs font-bold tracking-[0.25em] uppercase">Top 20</h2>
+        <h2 className="text-xs font-bold tracking-[0.25em] uppercase">Top 5</h2>
         <span className="ml-auto text-[10px] font-mono text-white/40 uppercase tracking-widest">best run per player</span>
       </div>
       {loading && rows.length === 0 ? (
@@ -131,7 +131,7 @@ function Leaderboard({ rows, me, loading, total }: { rows: Row[]; me: Standing |
           {allLoading && !allRows ? (
             <div className="py-4 flex justify-center"><Loader2 className="h-4 w-4 animate-spin text-white/50" /></div>
           ) : rest.length === 0 ? (
-            <p className="text-[11px] font-mono text-white/40">Everyone on the board is already in the top 20.</p>
+            <p className="text-[11px] font-mono text-white/40">Everyone on the board is already in the top 5.</p>
           ) : (
             <ol className="space-y-px max-h-80 overflow-y-auto pr-1">
               {rest.map((r) => <LbRow key={r.place} r={r} />)}
@@ -146,7 +146,7 @@ function Leaderboard({ rows, me, loading, total }: { rows: Row[]; me: Standing |
           aria-expanded={open}
           className="mt-3 w-full text-[11px] font-mono uppercase tracking-widest text-white/70 hover:text-white border border-white/15 hover:border-white/40 py-2 transition-colors"
         >
-          {open ? 'Show top 20 only' : `See all${count ? ` (${count} players)` : ''}`}
+          {open ? 'Show top 5 only' : `View all${count ? ` (${count} players)` : ''}`}
         </button>
       )}
 
@@ -956,6 +956,8 @@ export default function ChristmasGame({
             <Leaderboard rows={rows} me={standing} loading={lbLoading} total={lbTotal} />
           </div>
         )}
+
+        <div className="mt-6 text-center"><Link href="/christmas-game/terms" className="text-[9px] tracking-[.18em] text-white/25 transition hover:text-amber-100/65">TERMS & CONDITIONS</Link></div>
 
         {/* Code Kootu promo */}
         <section className="mt-12 relative border border-white/15 bg-black p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center gap-5">
