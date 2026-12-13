@@ -391,7 +391,8 @@ export default function ChristmasGame({
   const [lbTotal, setLbTotal] = useState(0);
   const [standing, setStanding] = useState<Standing | null>(null);
   const [lbLoading, setLbLoading] = useState(false);
-  const [redirectIn, setRedirectIn] = useState<number | null>(null);\n  const [socialConfirmed, setSocialConfirmed] = useState(false);
+  const [redirectIn, setRedirectIn] = useState<number | null>(null);
+  const [socialConfirmed, setSocialConfirmed] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const phaseRef = useRef<Phase>(phase);
@@ -876,7 +877,8 @@ export default function ChristmasGame({
                       {phase === 'ready' && (
                         <div className="space-y-4">
                           <p className="text-xs font-mono text-white/70">Playing as <span className="text-white font-bold">{profile?.displayName}</span></p>
-                          <label className="mx-auto flex max-w-xs items-start gap-2 text-left text-[10px] leading-5 text-white/60"><input type="checkbox" checked={socialConfirmed} onChange={(e) => setSocialConfirmed(e.target.checked)} className="mt-1 accent-[#DC2626]" /><span>I have liked, shared and commented on the Christmas reel, and followed <strong className="text-white">@code_kootu</strong>. <Link href="/christmas-game/terms" className="text-amber-200/70 underline">Read terms</Link>.</span></label>\n                          <button onClick={startRun} disabled={!socialConfirmed} className={btnPrimary}>Start run <ArrowRight className="h-4 w-4" /></button>
+                          <label className="mx-auto flex max-w-xs items-start gap-2 text-left text-[10px] leading-5 text-white/60"><input type="checkbox" checked={socialConfirmed} onChange={(e) => setSocialConfirmed(e.target.checked)} className="mt-1 accent-[#DC2626]" /><span>I have liked, shared and commented on the Christmas reel, and followed <strong className="text-white">@code_kootu</strong>. <Link href="/christmas-game/terms" className="text-amber-200/70 underline">Read terms</Link>.</span></label>
+                          <button onClick={startRun} disabled={!socialConfirmed} className={btnPrimary}>Start run <ArrowRight className="h-4 w-4" /></button>
                           <div>
                             <button onClick={() => setEditing(true)} className="text-[11px] font-mono text-white/50 hover:text-white underline">Edit player details</button>
                           </div>
