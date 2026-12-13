@@ -15,8 +15,6 @@ export default function ChristmasComingSoon() {
   const [ready, setReady] = useState(false);
   const [time, setTime] = useState<Remaining>(() => remaining(UNLOCK_AT - Date.now()));
   const [members, setMembers] = useState<number | null>(null);
-  const [videoReady, setVideoReady] = useState(false);
-  const [videoFailed, setVideoFailed] = useState(false);
 
   useEffect(() => {
     const boot = window.setTimeout(() => setReady(true), 650);
@@ -97,17 +95,12 @@ export default function ChristmasComingSoon() {
                 <span className="text-[8px] font-bold uppercase tracking-[.25em] text-white/40">Transmission // 001</span>
                 <span className="flex items-center gap-1.5 text-[8px] font-mono uppercase tracking-widest text-[#e0231c]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#e0231c]" /> Incoming</span>
               </div>
-              <div className="relative aspect-[16/9] overflow-hidden border border-white/10 bg-[#05070a]" style={{ backgroundImage: 'radial-gradient(ellipse at 50% 85%, rgba(224,35,28,.18), transparent 52%), linear-gradient(rgba(223,231,224,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(223,231,224,.05) 1px, transparent 1px)', backgroundSize: 'auto,28px 28px,28px 28px' }}>
+              <div className="overflow-hidden border border-white/10 bg-[#05070a]">
                 <img
                   src="/christmas/poster.webp"
                   alt="Santa Tree Jump Christmas teaser poster"
-                  className="absolute inset-0 h-full w-full object-contain"
+                  className="block h-auto max-h-[58svh] w-full object-contain"
                 />
-                <video className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ${videoReady && !videoFailed ? 'opacity-100' : 'opacity-0'}`} muted autoPlay loop playsInline preload="metadata" poster="/christmas/poster.webp" onCanPlay={() => setVideoReady(true)} onError={() => setVideoFailed(true)}>
-                  <source src="/christmas/teaser.mp4" type="video/mp4" />
-                </video>
-                <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/70 to-transparent" />
-                <span className="absolute bottom-3 right-3 text-[8px] font-mono uppercase tracking-[.2em] text-white/45">CODE KOOTU // XMAS 26</span>
               </div>
               <div className="mt-2 flex items-center justify-between px-1">
                 <span className="text-[8px] uppercase tracking-[.18em] text-white/30">A challenge is taking shape</span>
