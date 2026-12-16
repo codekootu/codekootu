@@ -971,12 +971,12 @@ export default function ChristmasGame({
                   <div className="h-full bg-gradient-to-r from-[#DC2626] to-[#EAB308] transition-[width] duration-150" style={{ width: `${levelProgress}%` }} />
                 </div>
               </div>
-              <div className="mt-3 grid grid-cols-2 gap-3 sm:max-w-md">
+              <div className="mt-3 grid grid-cols-2 gap-3 w-full sm:max-w-md">
                 <button
                   type="button"
                   disabled={!interactive}
                   onPointerDown={(e) => { e.preventDefault(); jumpBufRef.current = JUMP_BUFFER_TICKS; }}
-                  className="min-h-14 select-none touch-none border border-[#EF4444]/60 bg-[#DC2626]/20 active:bg-[#DC2626]/50 disabled:opacity-40 text-white text-sm font-black tracking-[0.2em] uppercase"
+                  className="min-h-16 select-none touch-none border-2 border-[#EF4444] bg-[#B91C1C] hover:bg-[#DC2626] active:bg-[#7F1D1D] disabled:opacity-50 text-white text-sm font-black tracking-[0.2em] uppercase shadow-[0_0_18px_rgba(220,38,38,0.35)]"
                   aria-label="Jump"
                 >↑ JUMP</button>
                 <button
@@ -990,11 +990,11 @@ export default function ChristmasGame({
                   onPointerUp={endDuck}
                   onPointerCancel={endDuck}
                   onLostPointerCapture={endDuck}
-                  className="min-h-14 select-none touch-none border border-white/25 bg-white/[0.06] active:bg-white/20 disabled:opacity-40 text-white text-sm font-black tracking-[0.2em] uppercase"
+                  className="min-h-16 select-none touch-none border-2 border-[#FACC15] bg-[#854D0E] hover:bg-[#A16207] active:bg-[#713F12] disabled:opacity-50 text-white text-sm font-black tracking-[0.2em] uppercase shadow-[0_0_20px_rgba(250,204,21,0.35)]"
                   aria-label="Duck"
                 >↓ DUCK</button>
               </div>
-              <p className="mt-2 text-[10px] leading-relaxed font-mono text-white/40 sm:hidden">
+              <p className="mt-2 text-[10px] leading-relaxed font-mono text-white/55">
                 Tap the game to jump, swipe down to duck, or use the controls.
               </p>
               <p className="mt-3 text-[11px] font-mono text-white/40 flex items-center gap-2">
