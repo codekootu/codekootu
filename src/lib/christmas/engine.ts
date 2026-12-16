@@ -243,7 +243,7 @@ export class Sim {
         kind: Math.floor(r() * 4), type: secondType,
       });
       patternEnd = secondX + secondW;
-      gap = patternEnd - x0 + variedGap(Math.max(32, 68 - Math.floor(tier * 3)));
+      gap = variedGap(Math.max(32, 68 - Math.floor(tier * 3)));
     }
     this.genX = patternEnd + gap;
   }
