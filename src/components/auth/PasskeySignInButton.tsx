@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Fingerprint, Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
@@ -11,7 +10,6 @@ type Props = {
 };
 
 export default function PasskeySignInButton({ destination, tone = 'public' }: Props) {
-  const router = useRouter();
   const supabase = createClient();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
