@@ -172,6 +172,20 @@ export default function TeamWorkbenchLoginPage() {
     }
 
     if (data?.session) {
+      // Team Workbench accounts must have an internal profile role.
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', data.session.user.id)
+        .maybeSingle();
+
+      if (profileError || !profile?.role || profile.role === 'public') {
+        await supabase.auth.signOut();
+        setErrorMsg('This account is not registered as a Team Workbench member.');
+        setLoading(false);
+        return;
+      }
+
       // Hard redirect ensures cookies are attached to the SSR request
       window.location.href = '/team/dashboard';
     } else {
