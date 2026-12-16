@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Fingerprint, Loader2, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
@@ -14,7 +14,7 @@ type PasskeyRecord = {
 type Props = { tone?: 'public' | 'team' };
 
 export default function PasskeyManager({ tone = 'public' }: Props) {
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const team = tone === 'team';
   const [passkeys, setPasskeys] = useState<PasskeyRecord[]>([]);
   const [loading, setLoading] = useState(true);
