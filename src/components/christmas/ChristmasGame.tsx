@@ -655,7 +655,7 @@ export default function ChristmasGame({
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW' ||
           e.code === 'ArrowDown' || e.code === 'KeyS') e.preventDefault();
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
-        if (!e.repeat) jumpBufRef.current = JUMP_BUFFER_TICKS;
+        if (!e.repeat) { jumpBufRef.current = JUMP_BUFFER_TICKS; playArcadeTone(620); }
       }
       if ((e.code === 'ArrowDown' || e.code === 'KeyS') && !e.repeat) beginDuck();
     };
@@ -813,6 +813,26 @@ export default function ChristmasGame({
 
   const showCanvas = sessionEmail && profile && phase !== 'gate' && phase !== 'profile';
   const interactive = phase === 'playing';
+  function playArcadeTone(frequency = 660) {
+    if (!soundEnabled || typeof window === 'undefined') return;
+    try {
+      const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioContextClass) return;
+      const audio = new AudioContextClass();
+      const oscillator = audio.createOscillator();
+      const gain = audio.createGain();
+      oscillator.type = 'square';
+      oscillator.frequency.setValueAtTime(frequency, audio.currentTime);
+      oscillator.frequency.exponentialRampToValueAtTime(frequency * 1.45, audio.currentTime + 0.07);
+      gain.gain.setValueAtTime(0.045, audio.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.09);
+      oscillator.connect(gain);
+      gain.connect(audio.destination);
+      oscillator.start();
+      oscillator.stop(audio.currentTime + 0.1);
+      oscillator.onended = () => { void audio.close(); };
+    } catch { /* audio is an optional enhancement */ }
+  }
   const togglePause = () => {
     if (phaseRef.current === 'playing') {
       endDuck();
@@ -985,7 +1005,7 @@ export default function ChristmasGame({
                 <button
                   type="button"
                   disabled={!interactive}
-                  onPointerDown={(e) => { e.preventDefault(); jumpBufRef.current = JUMP_BUFFER_TICKS; }}
+                  onPointerDown={(e) => { e.preventDefault(); jumpBufRef.current = JUMP_BUFFER_TICKS; playArcadeTone(620); }}
                   className="min-h-[68px] rounded-xl select-none touch-none border border-[#FF2A3C] bg-[#B91C32] hover:bg-[#DC263F] active:bg-[#7F1D2D] disabled:opacity-50 text-white text-sm font-black tracking-[0.16em] uppercase shadow-[0_0_18px_rgba(220,38,38,0.35)]"
                   aria-label="Jump"
                 >↑ JUMP</button>
