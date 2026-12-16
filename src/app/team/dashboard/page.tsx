@@ -46,6 +46,7 @@ export default function TeamDashboard() {
 
   const navItems = [
     { name: 'Dashboard', href: '/team/dashboard', icon: LayoutDashboard, show: true },
+    { name: 'Security & Passkeys', href: '/team/security', icon: ShieldCheck, show: true },
     { name: 'Ideas & Enclave', href: '/team/ideas', icon: Lightbulb, show: true },
     { name: 'Messages', href: '/team/messages', icon: MessageSquare, show: true },
     { name: 'Spending Log', href: '/team/spending', icon: Wallet, show: true },
