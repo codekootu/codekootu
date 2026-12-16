@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
+import PasskeySignInButton from '@/components/auth/PasskeySignInButton';
 import { 
   ArrowLeft, Loader2, Sparkles, ShieldCheck, Mail, 
   ArrowRight, CheckCircle2, RefreshCw, KeyRound, Radio
@@ -298,6 +299,8 @@ export default function PublicPortalLoginPage() {
                   )}
                   <span>Continue with Google</span>
                 </button>
+
+                <PasskeySignInButton destination="/portal/dashboard" tone="public" />
 
                 <div className="relative flex items-center justify-center">
                   <div className="border-t border-[#dfe7e0]/10 w-full" />

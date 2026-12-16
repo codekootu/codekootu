@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
+import PasskeySignInButton from '@/components/auth/PasskeySignInButton';
 import { 
   ArrowLeft, Loader2, ShieldAlert, KeyRound, 
   ArrowRight, User, Terminal, Lock
@@ -171,6 +172,20 @@ export default function TeamWorkbenchLoginPage() {
     }
 
     if (data?.session) {
+      // Team Workbench accounts must have an internal profile role.
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', data.session.user.id)
+        .maybeSingle();
+
+      if (profileError || !profile?.role || profile.role === 'public') {
+        await supabase.auth.signOut();
+        setErrorMsg('This account is not registered as a Team Workbench member.');
+        setLoading(false);
+        return;
+      }
+
       // Hard redirect ensures cookies are attached to the SSR request
       window.location.href = '/team/dashboard';
     } else {
@@ -254,7 +269,7 @@ export default function TeamWorkbenchLoginPage() {
 
               <div className="space-y-1">
                 <label className="text-[10px] uppercase font-mono tracking-wider text-[#78837c] block">
-                  Security Passkey
+                  Account Password
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-[#78837c] absolute left-3.5 top-3 pointer-events-none" />
@@ -285,6 +300,8 @@ export default function TeamWorkbenchLoginPage() {
                 )}
               </button>
             </form>
+
+            <PasskeySignInButton destination="/team/dashboard" tone="team" />
 
             <div className="pt-2 border-t border-[#dfe7e0]/5 text-center">
               <Link 

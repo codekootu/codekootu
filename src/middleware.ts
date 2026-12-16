@@ -42,8 +42,23 @@ export async function middleware(request: NextRequest) {
   // getUser() validates the JWT with Supabase Auth; never trust cookie contents alone.
   const { data: { user } } = await supabase.auth.getUser();
 
-  if (pathname.startsWith('/team') && !user) {
-    return NextResponse.redirect(new URL('/team/login', request.url));
+  if (pathname.startsWith('/team')) {
+    if (!user) {
+      return NextResponse.redirect(new URL('/team/login', request.url));
+    }
+
+    // Authentication alone is not Team membership. Deny by default if the
+    // profile is missing or the account belongs only to the public portal.
+    const { data: teamProfile, error: profileError } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (profileError || !teamProfile?.role || teamProfile.role === 'public') {
+      // Keep a valid public-portal session intact; deny only the Team route.
+      return NextResponse.redirect(new URL('/team/login?error=team-access-required', request.url));
+    }
   }
 
   if (pathname.startsWith('/portal') && !user) {
