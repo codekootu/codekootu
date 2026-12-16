@@ -249,7 +249,7 @@ export default function TeamWorkbenchLoginPage() {
               </div>
             )}
 
-            <form onSubmit={handleTeamPasswordLogin} className="space-y-4">
+            <form id="team-password-login" onSubmit={handleTeamPasswordLogin} className="space-y-4">
               <div className="space-y-1">
                 <label className="text-[10px] uppercase font-mono tracking-wider text-[#78837c] block">
                   Identifier / Email
@@ -300,6 +300,14 @@ export default function TeamWorkbenchLoginPage() {
                 )}
               </button>
             </form>
+
+            <div className="rounded-xl border border-[#e0231c]/25 bg-[#e0231c]/[0.07] p-3 space-y-2">
+              <p className="text-xs font-semibold text-white">First time using a passkey?</p>
+              <p className="text-[11px] leading-relaxed text-[#aab4ad]">You must sign in with your account password first. Once inside Workbench, use the guided <strong className="text-white">Add a passkey for this device</strong> button to register Face ID, Touch ID, fingerprint, Windows Hello, or your device PIN.</p>
+              <a href="#team-password-login" className="inline-flex items-center gap-2 rounded-lg bg-[#e0231c] px-3 py-2 text-[11px] font-semibold text-white hover:bg-[#c91e19]">
+                <KeyRound className="h-3.5 w-3.5" /> Sign in to add a passkey
+              </a>
+            </div>
 
             <PasskeySignInButton destination="/team/dashboard" tone="team" />
 
