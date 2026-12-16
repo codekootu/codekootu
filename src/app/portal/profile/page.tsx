@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
+import PasskeyManager from '@/components/auth/PasskeyManager';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Camera, User, Mail, Save, Loader2, LogOut } from 'lucide-react';
 
@@ -254,6 +255,9 @@ export default function ProfilePage() {
               )}
             </button>
           </form>
+          <div className="mt-8">
+            <PasskeyManager tone="public" />
+          </div>
         </div>
       </div>
     </div>
