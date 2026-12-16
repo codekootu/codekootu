@@ -36,7 +36,7 @@ interface SavedResult {
 
 const TICK_MS = 1000 / TICK_RATE;
 const REDIRECT_SECONDS = 15;
-const JUMP_BUFFER_TICKS = 6;
+const JUMP_BUFFER_TICKS = 1; // near-instant touch response
 
 /* ------------------------------------------------------------------ UI bits */
 
@@ -395,6 +395,8 @@ export default function ChristmasGame({
   const [socialConfirmed, setSocialConfirmed] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fullscreenStageRef = useRef<HTMLDivElement | null>(null);
+  const [fullscreenFallback, setFullscreenFallback] = useState(false);
   const phaseRef = useRef<Phase>(phase);
   const simRef = useRef<Sim | null>(null);
   const sessionIdRef = useRef<string | null>(null);
@@ -691,6 +693,16 @@ export default function ChristmasGame({
 
   /* ---- run lifecycle ---- */
   async function startRun() {
+    // Fullscreen must be requested synchronously from the Start button gesture.
+    const stage = fullscreenStageRef.current;
+    if (stage && !document.fullscreenElement && stage.requestFullscreen) {
+      void stage.requestFullscreen({ navigationUI: 'hide' }).then(
+        () => setFullscreenFallback(false),
+        () => setFullscreenFallback(true)
+      );
+    } else if (stage && !document.fullscreenElement) {
+      setFullscreenFallback(true);
+    }
     if (startLockRef.current) return;
     startLockRef.current = true;
     setErrorMsg(null);
@@ -840,7 +852,7 @@ export default function ChristmasGame({
           </div>
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">Santa Tree <span className="text-[#EF4444]">Jump</span></h1>
           <p className="mt-3 text-xs sm:text-sm text-white/60 max-w-xl mx-auto">
-            Jump over trees and duck under flying ornaments. Space / ↑ / W or tap to jump · hold ↓ / S or swipe down to duck. Every run is replayed and verified on the server.
+            Jump over trees and duck under flying ornaments. Space / ↑ / W or tap to jump · ↓ / S or swipe down to duck. Every run is replayed and verified on the server.
           </p>
         </div>
 
@@ -861,7 +873,8 @@ export default function ChristmasGame({
 
         {showCanvas && !editing && (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
-            <div>
+            <div ref={fullscreenStageRef} className={fullscreenFallback ? 'fixed inset-0 z-[100] overflow-y-auto bg-[#05070a] p-3 sm:p-6' : 'relative'}>
+              {fullscreenFallback && <button type="button" onClick={() => setFullscreenFallback(false)} className="mb-3 border border-white/25 px-4 py-2 text-xs text-white">Exit expanded view</button>}
               <Frame>
                 <div
                   className="relative w-full aspect-[8/3] select-none overflow-hidden"
@@ -935,7 +948,14 @@ export default function ChristmasGame({
                   )}
                 </div>
               </Frame>
-              <div className="mt-3 flex items-center gap-3">
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:max-w-md">
+                <button
+                  type="button"
+                  disabled={!interactive}
+                  onPointerDown={(e) => { e.preventDefault(); jumpBufRef.current = JUMP_BUFFER_TICKS; }}
+                  className="min-h-14 select-none touch-none border border-[#EF4444]/60 bg-[#DC2626]/20 active:bg-[#DC2626]/50 disabled:opacity-40 text-white text-sm font-black tracking-[0.2em] uppercase"
+                  aria-label="Jump"
+                >↑ JUMP</button>
                 <button
                   type="button"
                   disabled={!interactive}
@@ -947,15 +967,13 @@ export default function ChristmasGame({
                   onPointerUp={endDuck}
                   onPointerCancel={endDuck}
                   onLostPointerCapture={endDuck}
-                  className="flex-1 border border-white/20 bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-40 py-3 text-[11px] font-bold tracking-[0.2em] uppercase text-white"
-                  aria-label="Hold to duck under flying obstacles"
-                >
-                  ↓ Hold to duck
-                </button>
-                <span className="text-[10px] leading-relaxed font-mono text-white/45">
-                  Tap / swipe up to jump · swipe down or hold ↓ to duck
-                </span>
+                  className="min-h-14 select-none touch-none border border-white/25 bg-white/[0.06] active:bg-white/20 disabled:opacity-40 text-white text-sm font-black tracking-[0.2em] uppercase"
+                  aria-label="Duck"
+                >↓ DUCK</button>
               </div>
+              <p className="mt-2 text-[10px] leading-relaxed font-mono text-white/40 sm:hidden">
+                Tap the game to jump, swipe down to duck, or use the controls.
+              </p>
               <p className="mt-3 text-[11px] font-mono text-white/40 flex items-center gap-2">
                 <Lock className="h-3 w-3" /> Signed in as {sessionEmail} · score is computed on the server, not in your browser.
               </p>
