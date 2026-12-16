@@ -991,6 +991,13 @@ export default function ChristmasGame({
                 >↑ JUMP</button>
                 <button
                   type="button"
+                  onClick={togglePause}
+                  disabled={phase !== 'playing' && phase !== 'paused'}
+                  className="min-h-16 select-none touch-none border border-white/30 bg-white/[0.07] text-white text-xl font-black disabled:opacity-30"
+                  aria-label={phase === 'paused' ? 'Resume game' : 'Pause game'}
+                >{phase === 'paused' ? '▶' : 'Ⅱ'}</button>
+                <button
+                  type="button"
                   disabled={!interactive}
                   onPointerDown={(e) => {
                     e.preventDefault();
@@ -1003,13 +1010,6 @@ export default function ChristmasGame({
                   className="min-h-16 select-none touch-none border-2 border-[#FACC15] bg-[#854D0E] hover:bg-[#A16207] active:bg-[#713F12] disabled:opacity-50 text-white text-sm font-black tracking-[0.2em] uppercase shadow-[0_0_20px_rgba(250,204,21,0.35)]"
                   aria-label="Duck"
                 >↓ DUCK</button>
-                <button
-                  type="button"
-                  onClick={togglePause}
-                  disabled={phase !== 'playing' && phase !== 'paused'}
-                  className="min-h-16 select-none touch-none border border-white/30 bg-white/[0.07] text-white text-xl font-black disabled:opacity-30"
-                  aria-label={phase === 'paused' ? 'Resume game' : 'Pause game'}
-                >{phase === 'paused' ? '▶' : 'Ⅱ'}</button>
               </div>
               <p className="mt-2 hidden [@media(max-width:1024px)_and_(pointer:coarse)]:block text-[10px] leading-relaxed font-mono text-white/55">
                 Tap JUMP, hold DUCK, or swipe down on the game to duck.
