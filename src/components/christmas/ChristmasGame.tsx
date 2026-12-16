@@ -695,7 +695,7 @@ export default function ChristmasGame({
     if (phaseRef.current !== 'playing' || !start) return;
     e.preventDefault();
     const dy = e.clientY - start.y;
-    if (dy > 24) {
+    if (dy > 10) {
       beginDuck();
       swipeDuckTicksRef.current = 28; // short, timed duck for a downward swipe
     } else {
