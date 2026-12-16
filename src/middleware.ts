@@ -56,7 +56,7 @@ export async function middleware(request: NextRequest) {
       .maybeSingle();
 
     if (profileError || !teamProfile?.role || teamProfile.role === 'public') {
-      await supabase.auth.signOut();
+      // Keep a valid public-portal session intact; deny only the Team route.
       return NextResponse.redirect(new URL('/team/login?error=team-access-required', request.url));
     }
   }
