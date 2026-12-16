@@ -852,7 +852,7 @@ export default function ChristmasGame({
         className="pointer-events-none fixed inset-0 opacity-100"
         style={{
           backgroundImage:
-            'linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px)',
+            'radial-gradient(ellipse at 50% 18%, rgba(201,30,58,0.18), transparent 48%), linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px)',
           backgroundSize: '32px 32px',
         }}
       />
@@ -927,6 +927,14 @@ export default function ChristmasGame({
                 <div className="h-1.5 overflow-hidden rounded-full bg-[#303036]"><div className="h-full rounded-full bg-gradient-to-r from-[#B91C32] to-[#FF2A3C] shadow-[0_0_12px_rgba(255,42,60,.65)] transition-[width] duration-150" style={{ width: `${levelProgress}%` }} /></div>
               </div>
               <div className="sm:hidden mb-2 flex justify-end"><button type="button" onClick={() => setSoundEnabled(v => !v)} aria-pressed={soundEnabled} className="inline-flex items-center gap-2 rounded-lg border border-[#27272a] bg-[#111114] px-3 py-2 text-[9px] font-mono font-bold tracking-[0.16em] text-white/80">{soundEnabled ? <Volume2 className="h-3.5 w-3.5 text-[#FF2A3C]" /> : <VolumeX className="h-3.5 w-3.5 text-white/45" />}SOUND {soundEnabled ? 'ON' : 'OFF'}</button></div>
+              <div className="hidden sm:block mb-3 border border-white/10 bg-white/[0.03] p-3">
+                <div className="mb-2 flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-white/55">
+                  <span>Level {currentLevel}</span><span>{Math.round(levelProgress)}% to level {currentLevel + 1}</span>
+                </div>
+                <div className="h-1.5 overflow-hidden bg-white/10">
+                  <div className="h-full bg-gradient-to-r from-[#DC2626] to-[#EAB308] transition-[width] duration-150" style={{ width: `${levelProgress}%` }} />
+                </div>
+              </div>
               <Frame className="rounded-xl border-[#27272a] bg-[#111114] shadow-[0_0_36px_rgba(201,30,58,.10)]">
                 <div
                   className="relative w-full aspect-[16/7] sm:aspect-[8/3] select-none overflow-hidden rounded-xl"
