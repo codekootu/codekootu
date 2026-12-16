@@ -9,7 +9,7 @@ import { MAX_TICKS, MAX_INPUTS, MAX_JUMPS, Sim, TICK_RATE, WORLD_H, WORLD_W, GRO
 import { validateName, validatePhone } from '@/lib/christmas/validation';
 import { drawBackdrop, drawSanta, drawTree, makeFlakes, themeAt, type Flake } from './sprites';
 
-type Phase = 'gate' | 'profile' | 'ready' | 'starting' | 'countdown' | 'playing' | 'saving' | 'saved' | 'error';
+type Phase = 'gate' | 'profile' | 'ready' | 'starting' | 'countdown' | 'playing' | 'paused' | 'saving' | 'saved' | 'error';
 
 interface Profile {
   displayName: string;
@@ -824,6 +824,16 @@ export default function ChristmasGame({
 
   const showCanvas = sessionEmail && profile && phase !== 'gate' && phase !== 'profile';
   const interactive = phase === 'playing';
+  const togglePause = () => {
+    if (phaseRef.current === 'playing') {
+      endDuck();
+      phaseRef.current = 'paused';
+      setPhase('paused');
+    } else if (phaseRef.current === 'paused') {
+      phaseRef.current = 'playing';
+      setPhase('playing');
+    }
+  };
 
   return (
     <div className="relative min-h-[100dvh] bg-black text-white font-sans selection:bg-[#DC2626]/40">
@@ -971,7 +981,7 @@ export default function ChristmasGame({
                   <div className="h-full bg-gradient-to-r from-[#DC2626] to-[#EAB308] transition-[width] duration-150" style={{ width: `${levelProgress}%` }} />
                 </div>
               </div>
-              <div className="mt-3 grid grid-cols-2 gap-3 w-full sm:max-w-md">
+              <div className="hidden [@media(max-width:1024px)_and_(pointer:coarse)]:grid mt-3 grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)] gap-2 w-full">
                 <button
                   type="button"
                   disabled={!interactive}
@@ -993,9 +1003,19 @@ export default function ChristmasGame({
                   className="min-h-16 select-none touch-none border-2 border-[#FACC15] bg-[#854D0E] hover:bg-[#A16207] active:bg-[#713F12] disabled:opacity-50 text-white text-sm font-black tracking-[0.2em] uppercase shadow-[0_0_20px_rgba(250,204,21,0.35)]"
                   aria-label="Duck"
                 >↓ DUCK</button>
+                <button
+                  type="button"
+                  onClick={togglePause}
+                  disabled={phase !== 'playing' && phase !== 'paused'}
+                  className="min-h-16 select-none touch-none border border-white/30 bg-white/[0.07] text-white text-xl font-black disabled:opacity-30"
+                  aria-label={phase === 'paused' ? 'Resume game' : 'Pause game'}
+                >{phase === 'paused' ? '▶' : 'Ⅱ'}</button>
               </div>
-              <p className="mt-2 text-[10px] leading-relaxed font-mono text-white/55">
-                Tap the game to jump, swipe down to duck, or use the controls.
+              <p className="mt-2 hidden [@media(max-width:1024px)_and_(pointer:coarse)]:block text-[10px] leading-relaxed font-mono text-white/55">
+                Tap JUMP, hold DUCK, or swipe down on the game to duck.
+              </p>
+              <p className="mt-2 hidden [@media(hover:hover)_and_(pointer:fine)]:block text-[10px] leading-relaxed font-mono text-white/55">
+                Keyboard: Space / ↑ / W to jump · ↓ / S to duck.
               </p>
               <p className="mt-3 text-[11px] font-mono text-white/40 flex items-center gap-2">
                 <Lock className="h-3 w-3" /> Signed in as {sessionEmail} · score is computed on the server, not in your browser.
