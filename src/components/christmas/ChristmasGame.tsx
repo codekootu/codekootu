@@ -9,7 +9,7 @@ import { MAX_TICKS, MAX_INPUTS, MAX_JUMPS, Sim, TICK_RATE, WORLD_H, WORLD_W, GRO
 import { validateName, validatePhone } from '@/lib/christmas/validation';
 import { drawBackdrop, drawSanta, drawTree, makeFlakes, themeAt, type Flake } from './sprites';
 
-type Phase = 'gate' | 'profile' | 'ready' | 'starting' | 'countdown' | 'playing' | 'saving' | 'saved' | 'error';
+type Phase = 'gate' | 'profile' | 'ready' | 'starting' | 'countdown' | 'playing' | 'paused' | 'saving' | 'saved' | 'error';
 
 interface Profile {
   displayName: string;
@@ -408,7 +408,6 @@ export default function ChristmasGame({
   const jumpBufRef = useRef(0);
   const duckRef = useRef(false);
   const duckLoggedRef = useRef(false);
-  const swipeDuckTicksRef = useRef(0);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const flakesRef = useRef<Flake[]>([]);
   const countRef = useRef(3);
@@ -499,7 +498,6 @@ export default function ChristmasGame({
         duckLoggedRef.current = false;
       }
       duckRef.current = false;
-      swipeDuckTicksRef.current = 0;
       pendingSubmitRef.current = { sessionId, endTick: sim.tick, jumps: jumpsRef.current.slice() };
       setLiveScore(sim.score);
       void submit();
@@ -552,10 +550,6 @@ export default function ChristmasGame({
           }
           sim.step(press, duckRef.current);
           if (sim.tick % 12 === 0) setLiveScore(sim.score); // 5 Hz UI update without per-frame React renders
-          if (swipeDuckTicksRef.current > 0) {
-            swipeDuckTicksRef.current -= 1;
-            if (swipeDuckTicksRef.current === 0) endDuck();
-          }
         }
         if (sim.dead || sim.tick >= MAX_TICKS) {
           wasPlaying = false;
@@ -647,7 +641,6 @@ export default function ChristmasGame({
     if (phaseRef.current !== 'playing' || !sim || duckRef.current ||
         jumpsRef.current.length > MAX_INPUTS - 2) return;
     duckRef.current = true;
-    swipeDuckTicksRef.current = 0;
   }
 
   function endDuck() {
@@ -694,13 +687,9 @@ export default function ChristmasGame({
     pointerStartRef.current = null;
     if (phaseRef.current !== 'playing' || !start) return;
     e.preventDefault();
-    const dy = e.clientY - start.y;
-    if (dy > 10) {
-      beginDuck();
-      swipeDuckTicksRef.current = 28; // short, timed duck for a downward swipe
-    } else {
-      jumpBufRef.current = JUMP_BUFFER_TICKS; // tap or upward swipe jumps
-    }
+    const dx = Math.abs(e.clientX - start.x);
+    const dy = Math.abs(e.clientY - start.y);
+    if (dx <= 12 && dy <= 12) jumpBufRef.current = JUMP_BUFFER_TICKS;
   };
 
   /* ---- run lifecycle ---- */
@@ -747,7 +736,6 @@ export default function ChristmasGame({
       jumpBufRef.current = 0;
       duckRef.current = false;
       duckLoggedRef.current = false;
-      swipeDuckTicksRef.current = 0;
       pointerStartRef.current = null;
       countRef.current = 3;
       setCountdown(3);
@@ -824,6 +812,16 @@ export default function ChristmasGame({
 
   const showCanvas = sessionEmail && profile && phase !== 'gate' && phase !== 'profile';
   const interactive = phase === 'playing';
+  const togglePause = () => {
+    if (phaseRef.current === 'playing') {
+      endDuck();
+      phaseRef.current = 'paused';
+      setPhase('paused');
+    } else if (phaseRef.current === 'paused') {
+      phaseRef.current = 'playing';
+      setPhase('playing');
+    }
+  };
 
   return (
     <div className="relative min-h-[100dvh] bg-black text-white font-sans selection:bg-[#DC2626]/40">
@@ -864,7 +862,7 @@ export default function ChristmasGame({
           </div>
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">Santa Tree <span className="text-[#EF4444]">Jump</span></h1>
           <p className="mt-3 text-xs sm:text-sm text-white/60 max-w-xl mx-auto">
-            Jump over trees and duck under flying ornaments. Space / ↑ / W or tap to jump · ↓ / S or swipe down to duck. Every run is replayed and verified on the server.
+            Jump over trees and duck under flying ornaments. Space / ↑ / W or tap to jump · ↓ / S to duck. Every run is replayed and verified on the server.
           </p>
         </div>
 
@@ -971,14 +969,21 @@ export default function ChristmasGame({
                   <div className="h-full bg-gradient-to-r from-[#DC2626] to-[#EAB308] transition-[width] duration-150" style={{ width: `${levelProgress}%` }} />
                 </div>
               </div>
-              <div className="mt-3 grid grid-cols-2 gap-3 sm:max-w-md">
+              <div className="hidden [@media(max-width:1024px)_and_(pointer:coarse)]:grid mt-3 grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)] gap-2 w-full">
                 <button
                   type="button"
                   disabled={!interactive}
                   onPointerDown={(e) => { e.preventDefault(); jumpBufRef.current = JUMP_BUFFER_TICKS; }}
-                  className="min-h-14 select-none touch-none border border-[#EF4444]/60 bg-[#DC2626]/20 active:bg-[#DC2626]/50 disabled:opacity-40 text-white text-sm font-black tracking-[0.2em] uppercase"
+                  className="min-h-16 select-none touch-none border-2 border-[#EF4444] bg-[#B91C1C] hover:bg-[#DC2626] active:bg-[#7F1D1D] disabled:opacity-50 text-white text-sm font-black tracking-[0.2em] uppercase shadow-[0_0_18px_rgba(220,38,38,0.35)]"
                   aria-label="Jump"
                 >↑ JUMP</button>
+                <button
+                  type="button"
+                  onClick={togglePause}
+                  disabled={phase !== 'playing' && phase !== 'paused'}
+                  className="min-h-16 select-none touch-none border border-white/30 bg-white/[0.07] text-white text-xl font-black disabled:opacity-30"
+                  aria-label={phase === 'paused' ? 'Resume game' : 'Pause game'}
+                >{phase === 'paused' ? '▶' : 'Ⅱ'}</button>
                 <button
                   type="button"
                   disabled={!interactive}
@@ -990,12 +995,15 @@ export default function ChristmasGame({
                   onPointerUp={endDuck}
                   onPointerCancel={endDuck}
                   onLostPointerCapture={endDuck}
-                  className="min-h-14 select-none touch-none border border-white/25 bg-white/[0.06] active:bg-white/20 disabled:opacity-40 text-white text-sm font-black tracking-[0.2em] uppercase"
+                  className="min-h-16 select-none touch-none border-2 border-[#FACC15] bg-[#854D0E] hover:bg-[#A16207] active:bg-[#713F12] disabled:opacity-50 text-white text-sm font-black tracking-[0.2em] uppercase shadow-[0_0_20px_rgba(250,204,21,0.35)]"
                   aria-label="Duck"
                 >↓ DUCK</button>
               </div>
-              <p className="mt-2 text-[10px] leading-relaxed font-mono text-white/40 sm:hidden">
-                Tap the game to jump, swipe down to duck, or use the controls.
+              <p className="mt-2 hidden [@media(max-width:1024px)_and_(pointer:coarse)]:block text-[10px] leading-relaxed font-mono text-white/55">
+                Use JUMP and DUCK controls. Tapping the game also jumps.
+              </p>
+              <p className="mt-2 hidden [@media(hover:hover)_and_(pointer:fine)]:block text-[10px] leading-relaxed font-mono text-white/55">
+                Keyboard: Space / ↑ / W to jump · ↓ / S to duck.
               </p>
               <p className="mt-3 text-[11px] font-mono text-white/40 flex items-center gap-2">
                 <Lock className="h-3 w-3" /> Signed in as {sessionEmail} · score is computed on the server, not in your browser.
