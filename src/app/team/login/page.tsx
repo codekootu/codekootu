@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
+import PasskeySignInButton from '@/components/auth/PasskeySignInButton';
 import { 
   ArrowLeft, Loader2, ShieldAlert, KeyRound, 
   ArrowRight, User, Terminal, Lock
@@ -285,6 +286,8 @@ export default function TeamWorkbenchLoginPage() {
                 )}
               </button>
             </form>
+
+            <PasskeySignInButton destination="/team/dashboard" tone="team" />
 
             <div className="pt-2 border-t border-[#dfe7e0]/5 text-center">
               <Link 
