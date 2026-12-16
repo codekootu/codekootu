@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Loader2, Lock, LogOut, Snowflake, Trophy } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { MAX_TICKS, MAX_INPUTS, MAX_JUMPS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y, levelForScore, encodeDuckStart, encodeDuckEnd } from '@/lib/christmas/engine';
+import { MAX_TICKS, MAX_INPUTS, MAX_JUMPS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y, levelForScore, scoreThresholdForLevel, encodeDuckStart, encodeDuckEnd } from '@/lib/christmas/engine';
 import { validateName, validatePhone } from '@/lib/christmas/validation';
 import { drawBackdrop, drawSanta, drawTree, makeFlakes, themeAt, type Flake } from './sprites';
 
@@ -397,6 +397,7 @@ export default function ChristmasGame({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fullscreenStageRef = useRef<HTMLDivElement | null>(null);
   const [fullscreenFallback, setFullscreenFallback] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const phaseRef = useRef<Phase>(phase);
   const simRef = useRef<Sim | null>(null);
   const sessionIdRef = useRef<string | null>(null);
@@ -418,6 +419,12 @@ export default function ChristmasGame({
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
+
+  useEffect(() => {
+    const syncFullscreen = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
 
   // react to sign-in / sign-out coming from the server component
   useEffect(() => {
@@ -451,6 +458,10 @@ export default function ChristmasGame({
   }, [sessionEmail, profile, loadBoard]);
 
   const canvasVisible = !!(sessionEmail && profile && phase !== 'gate' && phase !== 'profile' && !editing);
+  const currentLevel = levelForScore(liveScore);
+  const levelStart = scoreThresholdForLevel(currentLevel);
+  const nextLevel = scoreThresholdForLevel(currentLevel + 1);
+  const levelProgress = Math.max(0, Math.min(100, ((liveScore - levelStart) / Math.max(1, nextLevel - levelStart)) * 100));
 
   /* ---- canvas setup + render loop ---- */
   useEffect(() => {
@@ -874,7 +885,10 @@ export default function ChristmasGame({
         {showCanvas && !editing && (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
             <div ref={fullscreenStageRef} className={fullscreenFallback ? 'fixed inset-0 z-[100] overflow-y-auto bg-[#05070a] p-3 sm:p-6' : 'relative'}>
-              {fullscreenFallback && <button type="button" onClick={() => setFullscreenFallback(false)} className="mb-3 border border-white/25 px-4 py-2 text-xs text-white">Exit expanded view</button>}
+              {(fullscreenFallback || isFullscreen) && <button type="button" onClick={() => {
+                setFullscreenFallback(false);
+                if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+              }} className="mb-3 border border-white/25 px-4 py-2 text-xs text-white">Exit full screen</button>}
               <Frame>
                 <div
                   className="relative w-full aspect-[8/3] select-none overflow-hidden"
@@ -948,6 +962,14 @@ export default function ChristmasGame({
                   )}
                 </div>
               </Frame>
+              <div className="mb-3 border border-white/10 bg-white/[0.03] p-3">
+                <div className="mb-2 flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-white/55">
+                  <span>Level {currentLevel}</span><span>{Math.round(levelProgress)}% to level {currentLevel + 1}</span>
+                </div>
+                <div className="h-1.5 overflow-hidden bg-white/10">
+                  <div className="h-full bg-gradient-to-r from-[#DC2626] to-[#EAB308] transition-[width] duration-150" style={{ width: `${levelProgress}%` }} />
+                </div>
+              </div>
               <div className="mt-3 grid grid-cols-2 gap-3 sm:max-w-md">
                 <button
                   type="button"
