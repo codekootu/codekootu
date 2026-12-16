@@ -246,7 +246,8 @@ export class Sim {
       gap = patternEnd - x0 + variedGap(Math.max(40, 68 - Math.floor(tier * 2.5)));
     }
     this.genX = patternEnd + gap;
-  }}
+  }
+}
 
 export function stdev(xs: number[]): number {
   if (!xs.length) return 0;
