@@ -294,8 +294,8 @@ function drawAirObstacle(ctx: CanvasRenderingContext2D, sx: number, t: Tree, th:
   // The paired rails visually form a low-clearance ornament gate. The
   // collision band between y=150..255 is too tall for a jump; only ducking
   // reduces Santa's hitbox enough to pass beneath it.
-  const lowerY = GROUND_Y - 54;
-  const upperY = GROUND_Y - 150;
+  const lowerY = GROUND_Y - 50;
+  const upperY = GROUND_Y - 170;
   glowBlob(ctx, sx + t.w / 2, (upperY + lowerY) / 2, 82, th.accent, 0.32);
   ctx.fillStyle = css(th.tree[0]);
   ctx.fillRect(Math.round(sx), upperY + 8, t.w, 12);
