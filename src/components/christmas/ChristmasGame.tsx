@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Loader2, Lock, LogOut, Snowflake, Trophy } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Lock, LogOut, Snowflake, Trophy, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { MAX_TICKS, MAX_INPUTS, MAX_JUMPS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y, levelForScore, scoreThresholdForLevel, encodeDuckStart, encodeDuckEnd } from '@/lib/christmas/engine';
 import { validateName, validatePhone } from '@/lib/christmas/validation';
@@ -393,6 +393,7 @@ export default function ChristmasGame({
   const [lbLoading, setLbLoading] = useState(false);
   const [redirectIn, setRedirectIn] = useState<number | null>(null);
   const [socialConfirmed, setSocialConfirmed] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fullscreenStageRef = useRef<HTMLDivElement | null>(null);
@@ -836,7 +837,7 @@ export default function ChristmasGame({
         }}
       />
 
-      <header className="relative z-10 border-b border-white/10 bg-black/80 backdrop-blur">
+      <header className="relative z-10 hidden sm:block border-b border-white/10 bg-black/80 backdrop-blur">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-3 flex items-center gap-4">
           <Link href="/" className="flex items-center gap-3 group" aria-label="Back to Code Kootu">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -855,8 +856,16 @@ export default function ChristmasGame({
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-12">
-        <div className="mb-8 text-center">
+      <div className="relative z-10 sm:hidden border-b border-[#27272a] bg-[#0A0A0C]/95 px-4 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[9px] font-bold tracking-[0.13em] uppercase text-white/85">
+            <Sparkles className="h-3.5 w-3.5 text-[#FF2A3C]" /><span>CODE KOOTU · CHRISTMAS ARCADE</span><Sparkles className="h-3.5 w-3.5 text-[#FF2A3C]" />
+          </div>
+          <span className="text-[8px] font-mono tracking-wider text-white/40">ENDLESS WINTER RUN</span>
+        </div>
+      </div>
+      <main className="relative z-10 mx-auto max-w-6xl px-3 sm:px-6 py-4 sm:py-12">
+        <div className="mb-5 sm:mb-8 text-center">
           <div className="inline-flex items-center gap-2 text-[10px] font-bold tracking-[0.35em] uppercase text-[#EF4444] mb-3">
             <Snowflake className="h-3.5 w-3.5" /> Code Kootu · Christmas Edition <Snowflake className="h-3.5 w-3.5" />
           </div>
@@ -882,15 +891,25 @@ export default function ChristmasGame({
         )}
 
         {showCanvas && !editing && (
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
+          <div className="grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
             <div ref={fullscreenStageRef} className={fullscreenFallback ? 'fixed inset-0 z-[100] overflow-y-auto bg-[#05070a] p-3 sm:p-6' : 'relative'}>
               {(fullscreenFallback || isFullscreen) && <button type="button" onClick={() => {
                 setFullscreenFallback(false);
                 if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
               }} className="mb-3 border border-white/25 px-4 py-2 text-xs text-white">Exit full screen</button>}
-              <Frame>
+              <div className="sm:hidden mb-3 grid grid-cols-3 gap-2">
+                <div className="rounded-xl border border-[#27272a] bg-[#111114] px-3 py-2.5"><div className="text-[9px] font-mono tracking-[0.18em] text-white/45">LEVEL</div><div className="mt-1 text-xl font-bold font-mono tabular-nums text-white">{String(currentLevel).padStart(2, '0')}</div></div>
+                <div className="rounded-xl border border-[#27272a] bg-[#111114] px-3 py-2.5"><div className="text-[9px] font-mono tracking-[0.18em] text-white/45">SCORE</div><div className="mt-1 text-xl font-bold font-mono tabular-nums text-[#FF2A3C]">{liveScore}</div></div>
+                <div className="rounded-xl border border-[#27272a] bg-[#111114] px-3 py-2.5"><div className="text-[9px] font-mono tracking-[0.18em] text-white/45">BEST</div><div className="mt-1 text-xl font-bold font-mono tabular-nums text-[#FF2A3C]">{standing?.best ?? 0}</div></div>
+              </div>
+              <div className="sm:hidden mb-3 rounded-xl border border-[#27272a] bg-[#111114] px-3 py-3">
+                <div className="mb-2 flex items-center justify-between gap-2 text-[9px] font-mono uppercase tracking-wider"><span className="text-white/55">LEVEL {String(currentLevel).padStart(2, '0')} PROGRESS</span><span className="text-[#FF2A3C]">{Math.round(levelProgress)}% <span className="text-white/45">TO LEVEL {String(currentLevel + 1).padStart(2, '0')}</span></span></div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-[#303036]"><div className="h-full rounded-full bg-gradient-to-r from-[#B91C32] to-[#FF2A3C] shadow-[0_0_12px_rgba(255,42,60,.65)] transition-[width] duration-150" style={{ width: `${levelProgress}%` }} /></div>
+              </div>
+              <div className="sm:hidden mb-2 flex justify-end"><button type="button" onClick={() => setSoundEnabled(v => !v)} aria-pressed={soundEnabled} className="inline-flex items-center gap-2 rounded-lg border border-[#27272a] bg-[#111114] px-3 py-2 text-[9px] font-mono font-bold tracking-[0.16em] text-white/80">{soundEnabled ? <Volume2 className="h-3.5 w-3.5 text-[#FF2A3C]" /> : <VolumeX className="h-3.5 w-3.5 text-white/45" />}SOUND {soundEnabled ? 'ON' : 'OFF'}</button></div>
+              <Frame className="rounded-xl border-[#27272a] bg-[#111114] shadow-[0_0_36px_rgba(201,30,58,.10)]">
                 <div
-                  className="relative w-full aspect-[8/3] select-none overflow-hidden"
+                  className="relative w-full aspect-[16/7] sm:aspect-[8/3] select-none overflow-hidden rounded-xl"
                   style={{ touchAction: 'none' }}
                   onPointerDown={onPointerDown}
                   onPointerUp={onPointerUp}
@@ -961,27 +980,20 @@ export default function ChristmasGame({
                   )}
                 </div>
               </Frame>
-              <div className="mb-3 border border-white/10 bg-white/[0.03] p-3">
-                <div className="mb-2 flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-white/55">
-                  <span>Level {currentLevel}</span><span>{Math.round(levelProgress)}% to level {currentLevel + 1}</span>
-                </div>
-                <div className="h-1.5 overflow-hidden bg-white/10">
-                  <div className="h-full bg-gradient-to-r from-[#DC2626] to-[#EAB308] transition-[width] duration-150" style={{ width: `${levelProgress}%` }} />
-                </div>
-              </div>
+
               <div className="hidden [@media(max-width:1024px)_and_(pointer:coarse)]:grid mt-3 grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)] gap-2 w-full">
                 <button
                   type="button"
                   disabled={!interactive}
                   onPointerDown={(e) => { e.preventDefault(); jumpBufRef.current = JUMP_BUFFER_TICKS; }}
-                  className="min-h-16 select-none touch-none border-2 border-[#EF4444] bg-[#B91C1C] hover:bg-[#DC2626] active:bg-[#7F1D1D] disabled:opacity-50 text-white text-sm font-black tracking-[0.2em] uppercase shadow-[0_0_18px_rgba(220,38,38,0.35)]"
+                  className="min-h-[68px] rounded-xl select-none touch-none border border-[#FF2A3C] bg-[#B91C32] hover:bg-[#DC263F] active:bg-[#7F1D2D] disabled:opacity-50 text-white text-sm font-black tracking-[0.16em] uppercase shadow-[0_0_18px_rgba(220,38,38,0.35)]"
                   aria-label="Jump"
                 >↑ JUMP</button>
                 <button
                   type="button"
                   onClick={togglePause}
                   disabled={phase !== 'playing' && phase !== 'paused'}
-                  className="min-h-16 select-none touch-none border border-white/30 bg-white/[0.07] text-white text-xl font-black disabled:opacity-30"
+                  className="min-h-[68px] rounded-xl select-none touch-none border border-[#34343a] bg-[#111114] text-white text-xl font-black disabled:opacity-30"
                   aria-label={phase === 'paused' ? 'Resume game' : 'Pause game'}
                 >{phase === 'paused' ? '▶' : 'Ⅱ'}</button>
                 <button
@@ -995,7 +1007,7 @@ export default function ChristmasGame({
                   onPointerUp={endDuck}
                   onPointerCancel={endDuck}
                   onLostPointerCapture={endDuck}
-                  className="min-h-16 select-none touch-none border-2 border-[#FACC15] bg-[#854D0E] hover:bg-[#A16207] active:bg-[#713F12] disabled:opacity-50 text-white text-sm font-black tracking-[0.2em] uppercase shadow-[0_0_20px_rgba(250,204,21,0.35)]"
+                  className="min-h-[68px] rounded-xl select-none touch-none border border-[#34343a] bg-[#111114] hover:bg-[#1c1c22] active:bg-[#292930] disabled:opacity-50 text-white text-sm font-black tracking-[0.16em] uppercase"
                   aria-label="Duck"
                 >↓ DUCK</button>
               </div>
