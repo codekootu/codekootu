@@ -551,6 +551,7 @@ export default function ChristmasGame({
             } else jumpBufRef.current--;
           }
           sim.step(press, duckRef.current);
+          if (sim.tick % 12 === 0) setLiveScore(sim.score); // 5 Hz UI update without per-frame React renders
           if (swipeDuckTicksRef.current > 0) {
             swipeDuckTicksRef.current -= 1;
             if (swipeDuckTicksRef.current === 0) endDuck();
