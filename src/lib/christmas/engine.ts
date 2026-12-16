@@ -189,9 +189,9 @@ export class Sim {
 
     // Difficulty continues to scale beyond the early levels. Cluster and
     // mixed jump/duck patterns add variety without relying only on raw speed.
-    const airChance = Math.min(0.78, 0.16 + tier * 0.075);
-    const comboChance = Math.min(0.76, 0.08 + tier * 0.075);
-    const clusterChance = Math.min(0.58, 0.10 + tier * 0.045);
+    const airChance = Math.min(0.84, 0.16 + tier * 0.085);
+    const comboChance = Math.min(0.82, 0.08 + tier * 0.085);
+    const clusterChance = Math.min(0.82, 0.10 + tier * 0.055);
     const makeAir = x0 > 520 && r() < airChance;
     const makeCombo = x0 > 1800 && r() < comboChance;
     const makeCluster = !makeAir && x0 > 900 && r() < clusterChance;
@@ -205,7 +205,7 @@ export class Sim {
 
     let patternEnd = x0 + width;
     if (makeCluster) {
-      const count = 2 + Math.floor(r() * (tier > 4 ? 3 : 2));
+      const count = Math.min(9, 2 + Math.floor(tier / 1.5) + Math.floor(r() * 2));
       for (let n = 0; n < count; n++) {
         const clusterGap = Math.ceil(s * (13 + Math.floor(r() * 13)) + 12);
         const clusterX = patternEnd + clusterGap;
@@ -220,7 +220,7 @@ export class Sim {
     }
 
     // Recovery windows tighten progressively, with a playable lower bound.
-    const recoveryTicks = Math.max(38, 66 - Math.floor(tier * 2.5));
+    const recoveryTicks = Math.max(30, 66 - Math.floor(tier * 3));
     const variedGap = (minimumTicks: number): number => {
       const roll = r();
       let extraTicks: number;
@@ -234,7 +234,7 @@ export class Sim {
 
     if (makeCombo) {
       const secondType: Obstacle['type'] = makeAir ? 'ground' : 'air';
-      const comboRecoveryTicks = Math.max(40, 50 + Math.floor(r() * 30) - Math.floor(tier));
+      const comboRecoveryTicks = Math.max(34, 50 + Math.floor(r() * 30) - Math.floor(tier * 1.5));
       const secondX = patternEnd + Math.ceil(s * comboRecoveryTicks + 100);
       const secondW = secondType === 'air' ? 54 + Math.floor(r() * 20) : 32 + Math.floor(r() * 16);
       this.obstacles.push({
@@ -243,7 +243,7 @@ export class Sim {
         kind: Math.floor(r() * 4), type: secondType,
       });
       patternEnd = secondX + secondW;
-      gap = patternEnd - x0 + variedGap(Math.max(40, 68 - Math.floor(tier * 2.5)));
+      gap = patternEnd - x0 + variedGap(Math.max(32, 68 - Math.floor(tier * 3)));
     }
     this.genX = patternEnd + gap;
   }
