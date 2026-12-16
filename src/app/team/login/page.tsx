@@ -269,7 +269,7 @@ export default function TeamWorkbenchLoginPage() {
 
               <div className="space-y-1">
                 <label className="text-[10px] uppercase font-mono tracking-wider text-[#78837c] block">
-                  Security Passkey
+                  Account Password
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-[#78837c] absolute left-3.5 top-3 pointer-events-none" />
