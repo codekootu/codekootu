@@ -303,6 +303,10 @@ export default function TeamWorkbenchLoginPage() {
 
             <PasskeySignInButton destination="/team/dashboard" tone="team" />
 
+            <p className="text-center text-[11px] leading-relaxed text-[#78837c]">
+              Haven't registered a passkey yet? That's okay. Sign in with your password above first. Workbench will offer a guided setup, and you can always skip it.
+            </p>
+
             <div className="pt-2 border-t border-[#dfe7e0]/5 text-center">
               <Link 
                 href="/login" 
