@@ -149,13 +149,13 @@ export class Sim {
             return jumped;
           }
         } else {
-          // A paired overhead gate makes ducking mandatory: the lower rail
-          // catches a standing/running Santa, while the upper rail catches
-          // the peak of a jump. A grounded duck clears both rails.
-          const lowerTop = GROUND_Y - o.h - 27;
-          const lowerBottom = lowerTop + 22;
-          const upperTop = GROUND_Y - 130;
-          const upperBottom = upperTop + 20;
+          // Two narrow hazard rails make ducking mandatory. The lower rail
+          // sits just above the crouched head: standing collides, ducking
+          // clears it. The upper rail intersects Santa's jump arc.
+          const lowerTop = GROUND_Y - 38;
+          const lowerBottom = GROUND_Y - 24;
+          const upperTop = GROUND_Y - 160;
+          const upperBottom = GROUND_Y - 140;
           const hitsLower = santaBottom > lowerTop && santaTop < lowerBottom;
           const hitsUpper = santaBottom > upperTop && santaTop < upperBottom;
           if (hitsLower || hitsUpper) {
