@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Loader2, Lock, LogOut, Snowflake, Trophy } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { MAX_TICKS, MAX_INPUTS, MAX_JUMPS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y, levelForScore, encodeDuckStart, encodeDuckEnd } from '@/lib/christmas/engine';
+import { MAX_TICKS, MAX_INPUTS, MAX_JUMPS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y, levelForScore, scoreThresholdForLevel, encodeDuckStart, encodeDuckEnd } from '@/lib/christmas/engine';
 import { validateName, validatePhone } from '@/lib/christmas/validation';
 import { drawBackdrop, drawSanta, drawTree, makeFlakes, themeAt, type Flake } from './sprites';
 
@@ -36,7 +36,7 @@ interface SavedResult {
 
 const TICK_MS = 1000 / TICK_RATE;
 const REDIRECT_SECONDS = 15;
-const JUMP_BUFFER_TICKS = 6;
+const JUMP_BUFFER_TICKS = 1; // near-instant touch response
 
 /* ------------------------------------------------------------------ UI bits */
 
@@ -395,6 +395,9 @@ export default function ChristmasGame({
   const [socialConfirmed, setSocialConfirmed] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fullscreenStageRef = useRef<HTMLDivElement | null>(null);
+  const [fullscreenFallback, setFullscreenFallback] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const phaseRef = useRef<Phase>(phase);
   const simRef = useRef<Sim | null>(null);
   const sessionIdRef = useRef<string | null>(null);
@@ -416,6 +419,12 @@ export default function ChristmasGame({
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
+
+  useEffect(() => {
+    const syncFullscreen = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
 
   // react to sign-in / sign-out coming from the server component
   useEffect(() => {
@@ -449,6 +458,10 @@ export default function ChristmasGame({
   }, [sessionEmail, profile, loadBoard]);
 
   const canvasVisible = !!(sessionEmail && profile && phase !== 'gate' && phase !== 'profile' && !editing);
+  const currentLevel = levelForScore(liveScore);
+  const levelStart = scoreThresholdForLevel(currentLevel);
+  const nextLevel = scoreThresholdForLevel(currentLevel + 1);
+  const levelProgress = Math.max(0, Math.min(100, ((liveScore - levelStart) / Math.max(1, nextLevel - levelStart)) * 100));
 
   /* ---- canvas setup + render loop ---- */
   useEffect(() => {
@@ -538,6 +551,7 @@ export default function ChristmasGame({
             } else jumpBufRef.current--;
           }
           sim.step(press, duckRef.current);
+          if (sim.tick % 12 === 0) setLiveScore(sim.score); // 5 Hz UI update without per-frame React renders
           if (swipeDuckTicksRef.current > 0) {
             swipeDuckTicksRef.current -= 1;
             if (swipeDuckTicksRef.current === 0) endDuck();
@@ -681,7 +695,7 @@ export default function ChristmasGame({
     if (phaseRef.current !== 'playing' || !start) return;
     e.preventDefault();
     const dy = e.clientY - start.y;
-    if (dy > 24) {
+    if (dy > 10) {
       beginDuck();
       swipeDuckTicksRef.current = 28; // short, timed duck for a downward swipe
     } else {
@@ -691,6 +705,16 @@ export default function ChristmasGame({
 
   /* ---- run lifecycle ---- */
   async function startRun() {
+    // Fullscreen must be requested synchronously from the Start button gesture.
+    const stage = fullscreenStageRef.current;
+    if (stage && !document.fullscreenElement && stage.requestFullscreen) {
+      void stage.requestFullscreen({ navigationUI: 'hide' }).then(
+        () => setFullscreenFallback(false),
+        () => setFullscreenFallback(true)
+      );
+    } else if (stage && !document.fullscreenElement) {
+      setFullscreenFallback(true);
+    }
     if (startLockRef.current) return;
     startLockRef.current = true;
     setErrorMsg(null);
@@ -840,7 +864,7 @@ export default function ChristmasGame({
           </div>
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">Santa Tree <span className="text-[#EF4444]">Jump</span></h1>
           <p className="mt-3 text-xs sm:text-sm text-white/60 max-w-xl mx-auto">
-            Jump over trees and duck under flying ornaments. Space / ↑ / W or tap to jump · hold ↓ / S or swipe down to duck. Every run is replayed and verified on the server.
+            Jump over trees and duck under flying ornaments. Space / ↑ / W or tap to jump · ↓ / S or swipe down to duck. Every run is replayed and verified on the server.
           </p>
         </div>
 
@@ -861,7 +885,11 @@ export default function ChristmasGame({
 
         {showCanvas && !editing && (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
-            <div>
+            <div ref={fullscreenStageRef} className={fullscreenFallback ? 'fixed inset-0 z-[100] overflow-y-auto bg-[#05070a] p-3 sm:p-6' : 'relative'}>
+              {(fullscreenFallback || isFullscreen) && <button type="button" onClick={() => {
+                setFullscreenFallback(false);
+                if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+              }} className="mb-3 border border-white/25 px-4 py-2 text-xs text-white">Exit full screen</button>}
               <Frame>
                 <div
                   className="relative w-full aspect-[8/3] select-none overflow-hidden"
@@ -935,7 +963,22 @@ export default function ChristmasGame({
                   )}
                 </div>
               </Frame>
-              <div className="mt-3 flex items-center gap-3">
+              <div className="mb-3 border border-white/10 bg-white/[0.03] p-3">
+                <div className="mb-2 flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-white/55">
+                  <span>Level {currentLevel}</span><span>{Math.round(levelProgress)}% to level {currentLevel + 1}</span>
+                </div>
+                <div className="h-1.5 overflow-hidden bg-white/10">
+                  <div className="h-full bg-gradient-to-r from-[#DC2626] to-[#EAB308] transition-[width] duration-150" style={{ width: `${levelProgress}%` }} />
+                </div>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:max-w-md">
+                <button
+                  type="button"
+                  disabled={!interactive}
+                  onPointerDown={(e) => { e.preventDefault(); jumpBufRef.current = JUMP_BUFFER_TICKS; }}
+                  className="min-h-14 select-none touch-none border border-[#EF4444]/60 bg-[#DC2626]/20 active:bg-[#DC2626]/50 disabled:opacity-40 text-white text-sm font-black tracking-[0.2em] uppercase"
+                  aria-label="Jump"
+                >↑ JUMP</button>
                 <button
                   type="button"
                   disabled={!interactive}
@@ -947,15 +990,13 @@ export default function ChristmasGame({
                   onPointerUp={endDuck}
                   onPointerCancel={endDuck}
                   onLostPointerCapture={endDuck}
-                  className="flex-1 border border-white/20 bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-40 py-3 text-[11px] font-bold tracking-[0.2em] uppercase text-white"
-                  aria-label="Hold to duck under flying obstacles"
-                >
-                  ↓ Hold to duck
-                </button>
-                <span className="text-[10px] leading-relaxed font-mono text-white/45">
-                  Tap / swipe up to jump · swipe down or hold ↓ to duck
-                </span>
+                  className="min-h-14 select-none touch-none border border-white/25 bg-white/[0.06] active:bg-white/20 disabled:opacity-40 text-white text-sm font-black tracking-[0.2em] uppercase"
+                  aria-label="Duck"
+                >↓ DUCK</button>
               </div>
+              <p className="mt-2 text-[10px] leading-relaxed font-mono text-white/40 sm:hidden">
+                Tap the game to jump, swipe down to duck, or use the controls.
+              </p>
               <p className="mt-3 text-[11px] font-mono text-white/40 flex items-center gap-2">
                 <Lock className="h-3 w-3" /> Signed in as {sessionEmail} · score is computed on the server, not in your browser.
               </p>

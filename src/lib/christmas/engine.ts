@@ -4,7 +4,7 @@
  * requires an ENGINE_VERSION bump so older active sessions cannot be replayed
  * against different physics.
  */
-export const ENGINE_VERSION = 7;
+export const ENGINE_VERSION = 8;
 export const TICK_RATE = 60;
 export const MAX_TICKS = 36000; // server-enforced 10 minute hard cap
 export const WORLD_W = 960;
@@ -185,13 +185,16 @@ export class Sim {
     const x0 = this.genX;
     const s = speedAt(x0);
     const lvl = levelForScore(Math.floor(x0 / 100) + this.cleared * 10);
-    // Challenge scales across unlimited levels through pattern frequency and
-    // progressively tighter, but still playable, recovery windows.
     const tier = Math.log2(Math.max(1, lvl));
-    const airChance = Math.min(0.68, 0.16 + tier * 0.075);
-    const comboChance = Math.min(0.62, 0.08 + tier * 0.075);
+
+    // Difficulty continues to scale beyond the early levels. Cluster and
+    // mixed jump/duck patterns add variety without relying only on raw speed.
+    const airChance = Math.min(0.84, 0.16 + tier * 0.085);
+    const comboChance = Math.min(0.82, 0.08 + tier * 0.085);
+    const clusterChance = Math.min(0.82, 0.10 + tier * 0.055);
     const makeAir = x0 > 520 && r() < airChance;
     const makeCombo = x0 > 1800 && r() < comboChance;
+    const makeCluster = !makeAir && x0 > 900 && r() < clusterChance;
 
     const width = makeAir ? 54 + Math.floor(r() * 24) : 30 + Math.floor(r() * 18);
     const height = makeAir ? 18 : 34 + Math.floor(r() * (40 + Math.min(22, tier * 2)));
@@ -200,45 +203,49 @@ export class Sim {
       type: makeAir ? 'air' : 'ground',
     });
 
-    // Dino-inspired pacing: choose from several recovery-time bands instead
-    // of adding a tiny random offset to one fixed interval. Most gaps are
-    // short-to-medium, with occasional longer breathing spaces. The minimum
-    // recovery window still tightens gradually as levels increase.
-    const recoveryTicks = Math.max(48, 66 - Math.floor(tier * 2));
+    let patternEnd = x0 + width;
+    if (makeCluster) {
+      const count = Math.min(9, 2 + Math.floor(tier / 1.5) + Math.floor(r() * 2));
+      for (let n = 0; n < count; n++) {
+        const clusterGap = Math.ceil(s * (13 + Math.floor(r() * 13)) + 12);
+        const clusterX = patternEnd + clusterGap;
+        const clusterW = 28 + Math.floor(r() * 24);
+        const clusterH = 32 + Math.floor(r() * (42 + Math.min(18, tier * 2)));
+        this.obstacles.push({
+          x: clusterX, w: clusterW, h: clusterH,
+          kind: Math.floor(r() * 4), type: 'ground',
+        });
+        patternEnd = clusterX + clusterW;
+      }
+    }
+
+    // Recovery windows tighten progressively, with a playable lower bound.
+    const recoveryTicks = Math.max(30, 66 - Math.floor(tier * 3));
     const variedGap = (minimumTicks: number): number => {
       const roll = r();
       let extraTicks: number;
-      if (roll < 0.26) {
-        extraTicks = Math.floor(r() * 9);             // 0–8 extra ticks
-      } else if (roll < 0.76) {
-        extraTicks = 9 + Math.floor(r() * 22);        // 9–30
-      } else if (roll < 0.94) {
-        extraTicks = 31 + Math.floor(r() * 32);       // 31–62
-      } else {
-        extraTicks = 63 + Math.floor(r() * 45);       // 63–107
-      }
+      if (roll < 0.30) extraTicks = Math.floor(r() * 8);
+      else if (roll < 0.78) extraTicks = 8 + Math.floor(r() * 20);
+      else if (roll < 0.95) extraTicks = 28 + Math.floor(r() * 28);
+      else extraTicks = 56 + Math.floor(r() * 42);
       return Math.ceil(s * (minimumTicks + extraTicks) + 92);
     };
     let gap = variedGap(recoveryTicks);
 
     if (makeCombo) {
-      // Opposite-type pairs create useful jump/duck opportunities. Their
-      // internal spacing varies too, while retaining a safe reaction window.
       const secondType: Obstacle['type'] = makeAir ? 'ground' : 'air';
-      const comboRecoveryTicks = 50 + Math.floor(r() * 35);
-      const secondX = x0 + width + Math.ceil(s * comboRecoveryTicks + 100);
+      const comboRecoveryTicks = Math.max(34, 50 + Math.floor(r() * 30) - Math.floor(tier * 1.5));
+      const secondX = patternEnd + Math.ceil(s * comboRecoveryTicks + 100);
       const secondW = secondType === 'air' ? 54 + Math.floor(r() * 20) : 32 + Math.floor(r() * 16);
       this.obstacles.push({
-        x: secondX,
-        w: secondW,
+        x: secondX, w: secondW,
         h: secondType === 'air' ? 18 : 38 + Math.floor(r() * 25),
-        kind: Math.floor(r() * 4),
-        type: secondType,
+        kind: Math.floor(r() * 4), type: secondType,
       });
-      const afterCombo = Math.max(50, 68 - Math.floor(tier * 2));
-      gap = secondX - x0 + secondW + variedGap(afterCombo);
+      patternEnd = secondX + secondW;
+      gap = variedGap(Math.max(32, 68 - Math.floor(tier * 3)));
     }
-    this.genX = x0 + width + gap;
+    this.genX = patternEnd + gap;
   }
 }
 
