@@ -4,7 +4,7 @@
  * requires an ENGINE_VERSION bump so older active sessions cannot be replayed
  * against different physics.
  */
-export const ENGINE_VERSION = 8;
+export const ENGINE_VERSION = 9;
 export const TICK_RATE = 60;
 export const MAX_TICKS = 36000; // server-enforced 10 minute hard cap
 export const WORLD_W = 960;
@@ -149,10 +149,16 @@ export class Sim {
             return jumped;
           }
         } else {
-          // Suspended hazards occupy a narrow band above the ground.
-          const obstacleTop = GROUND_Y - o.h - 27;
-          const obstacleBottom = obstacleTop + 22;
-          if (santaBottom > obstacleTop && santaTop < obstacleBottom) {
+          // Two narrow hazard rails make ducking mandatory. The lower rail
+          // sits just above the crouched head: standing collides, ducking
+          // clears it. The upper rail intersects Santa's jump arc.
+          const lowerTop = GROUND_Y - 38;
+          const lowerBottom = GROUND_Y - 24;
+          const upperTop = GROUND_Y - 160;
+          const upperBottom = GROUND_Y - 140;
+          const hitsLower = santaBottom > lowerTop && santaTop < lowerBottom;
+          const hitsUpper = santaBottom > upperTop && santaTop < upperBottom;
+          if (hitsLower || hitsUpper) {
             this.dead = true;
             return jumped;
           }

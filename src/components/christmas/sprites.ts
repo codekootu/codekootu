@@ -291,25 +291,27 @@ export function drawSanta(ctx: CanvasRenderingContext2D, hgt: number, grounded: 
 /* Trees                                                                */
 /* ------------------------------------------------------------------ */
 function drawAirObstacle(ctx: CanvasRenderingContext2D, sx: number, t: Tree, th: Theme, tick: number) {
-  // matches the engine hitbox band: [GROUND_Y - h - 27, +22]
-  const top = GROUND_Y - t.h - 27;
-  const y = top;
-  glowBlob(ctx, sx + t.w / 2, y + 11, t.w * 0.7, th.accent, 0.25);
-  // garland body
+  // The paired rails visually form a low-clearance ornament gate. The
+  // collision band between y=150..255 is too tall for a jump; only ducking
+  // reduces Santa's hitbox enough to pass beneath it.
+  const lowerY = GROUND_Y - 50;
+  const upperY = GROUND_Y - 170;
+  glowBlob(ctx, sx + t.w / 2, (upperY + lowerY) / 2, 82, th.accent, 0.32);
   ctx.fillStyle = css(th.tree[0]);
-  ctx.fillRect(Math.round(sx), y + 8, t.w, 6);
+  ctx.fillRect(Math.round(sx), upperY + 8, t.w, 12);
+  ctx.fillRect(Math.round(sx), lowerY + 8, t.w, 12);
   ctx.fillStyle = css(th.tree[1]);
-  ctx.fillRect(Math.round(sx), y + 14, t.w, 4);
-  // baubles
+  ctx.fillRect(Math.round(sx), upperY + 20, t.w, 5);
+  ctx.fillRect(Math.round(sx), lowerY + 20, t.w, 5);
+  // Side chains connect the two rails, reinforcing the narrow duck tunnel.
+  ctx.fillStyle = '#FDE047';
+  ctx.fillRect(Math.round(sx + 3), upperY + 25, 4, lowerY - upperY - 5);
+  ctx.fillRect(Math.round(sx + t.w - 7), upperY + 25, 4, lowerY - upperY - 5);
   for (let i = 0; i < Math.floor(t.w / 14); i++) {
     const on = Math.floor((tick + i * 13) / 18) % 2 === 0;
     ctx.fillStyle = on ? css(th.accent) : '#FFFFFF';
-    ctx.fillRect(Math.round(sx + 6 + i * 14), y + 18, 6, 6);
+    ctx.fillRect(Math.round(sx + 6 + i * 14), lowerY + 25, 6, 6);
   }
-  // hanging hooks
-  ctx.fillStyle = '#FDE047';
-  ctx.fillRect(Math.round(sx), y, 4, 10);
-  ctx.fillRect(Math.round(sx + t.w - 4), y, 4, 10);
 }
 
 export function drawTree(ctx: CanvasRenderingContext2D, sx: number, t: Tree, th: Theme, tick: number) {
