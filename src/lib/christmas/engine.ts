@@ -4,7 +4,7 @@
  * requires an ENGINE_VERSION bump so older active sessions cannot be replayed
  * against different physics.
  */
-export const ENGINE_VERSION = 8;
+export const ENGINE_VERSION = 9;
 export const TICK_RATE = 60;
 export const MAX_TICKS = 36000; // server-enforced 10 minute hard cap
 export const WORLD_W = 960;
@@ -149,10 +149,16 @@ export class Sim {
             return jumped;
           }
         } else {
-          // Suspended hazards occupy a narrow band above the ground.
-          const obstacleTop = GROUND_Y - o.h - 27;
-          const obstacleBottom = obstacleTop + 22;
-          if (santaBottom > obstacleTop && santaTop < obstacleBottom) {
+          // A paired overhead gate makes ducking mandatory: the lower rail
+          // catches a standing/running Santa, while the upper rail catches
+          // the peak of a jump. A grounded duck clears both rails.
+          const lowerTop = GROUND_Y - o.h - 27;
+          const lowerBottom = lowerTop + 22;
+          const upperTop = GROUND_Y - 130;
+          const upperBottom = upperTop + 20;
+          const hitsLower = santaBottom > lowerTop && santaTop < lowerBottom;
+          const hitsUpper = santaBottom > upperTop && santaTop < upperBottom;
+          if (hitsLower || hitsUpper) {
             this.dead = true;
             return jumped;
           }
