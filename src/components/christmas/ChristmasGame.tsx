@@ -408,7 +408,6 @@ export default function ChristmasGame({
   const jumpBufRef = useRef(0);
   const duckRef = useRef(false);
   const duckLoggedRef = useRef(false);
-  const swipeDuckTicksRef = useRef(0);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const flakesRef = useRef<Flake[]>([]);
   const countRef = useRef(3);
@@ -499,7 +498,6 @@ export default function ChristmasGame({
         duckLoggedRef.current = false;
       }
       duckRef.current = false;
-      swipeDuckTicksRef.current = 0;
       pendingSubmitRef.current = { sessionId, endTick: sim.tick, jumps: jumpsRef.current.slice() };
       setLiveScore(sim.score);
       void submit();
@@ -552,10 +550,6 @@ export default function ChristmasGame({
           }
           sim.step(press, duckRef.current);
           if (sim.tick % 12 === 0) setLiveScore(sim.score); // 5 Hz UI update without per-frame React renders
-          if (swipeDuckTicksRef.current > 0) {
-            swipeDuckTicksRef.current -= 1;
-            if (swipeDuckTicksRef.current === 0) endDuck();
-          }
         }
         if (sim.dead || sim.tick >= MAX_TICKS) {
           wasPlaying = false;
@@ -647,7 +641,6 @@ export default function ChristmasGame({
     if (phaseRef.current !== 'playing' || !sim || duckRef.current ||
         jumpsRef.current.length > MAX_INPUTS - 2) return;
     duckRef.current = true;
-    swipeDuckTicksRef.current = 0;
   }
 
   function endDuck() {
@@ -694,13 +687,9 @@ export default function ChristmasGame({
     pointerStartRef.current = null;
     if (phaseRef.current !== 'playing' || !start) return;
     e.preventDefault();
-    const dy = e.clientY - start.y;
-    if (dy > 10) {
-      beginDuck();
-      swipeDuckTicksRef.current = 28; // short, timed duck for a downward swipe
-    } else {
-      jumpBufRef.current = JUMP_BUFFER_TICKS; // tap or upward swipe jumps
-    }
+    const dx = Math.abs(e.clientX - start.x);
+    const dy = Math.abs(e.clientY - start.y);
+    if (dx <= 12 && dy <= 12) jumpBufRef.current = JUMP_BUFFER_TICKS;
   };
 
   /* ---- run lifecycle ---- */
@@ -747,7 +736,6 @@ export default function ChristmasGame({
       jumpBufRef.current = 0;
       duckRef.current = false;
       duckLoggedRef.current = false;
-      swipeDuckTicksRef.current = 0;
       pointerStartRef.current = null;
       countRef.current = 3;
       setCountdown(3);
@@ -874,7 +862,7 @@ export default function ChristmasGame({
           </div>
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">Santa Tree <span className="text-[#EF4444]">Jump</span></h1>
           <p className="mt-3 text-xs sm:text-sm text-white/60 max-w-xl mx-auto">
-            Jump over trees and duck under flying ornaments. Space / ↑ / W or tap to jump · ↓ / S or swipe down to duck. Every run is replayed and verified on the server.
+            Jump over trees and duck under flying ornaments. Space / ↑ / W or tap to jump · ↓ / S to duck. Every run is replayed and verified on the server.
           </p>
         </div>
 
@@ -1012,7 +1000,7 @@ export default function ChristmasGame({
                 >↓ DUCK</button>
               </div>
               <p className="mt-2 hidden [@media(max-width:1024px)_and_(pointer:coarse)]:block text-[10px] leading-relaxed font-mono text-white/55">
-                Tap JUMP, hold DUCK, or swipe down on the game to duck.
+                Use JUMP and DUCK controls. Tapping the game also jumps.
               </p>
               <p className="mt-2 hidden [@media(hover:hover)_and_(pointer:fine)]:block text-[10px] leading-relaxed font-mono text-white/55">
                 Keyboard: Space / ↑ / W to jump · ↓ / S to duck.
