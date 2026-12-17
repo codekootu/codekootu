@@ -77,6 +77,7 @@ function Leaderboard({ rows, me, loading, total }: { rows: Row[]; me: Standing |
   const [allRows, setAllRows] = useState<Row[] | null>(null);
   const [allLoading, setAllLoading] = useState(false);
   const top = rows.slice(0, 5);
+  const topFiveCutoff = top.length === 5 ? Math.min(...top.map((r) => r.score)) : null;
   const meInTop = top.some((r) => r.isMe);
   const count = Math.max(total, me?.total ?? 0, rows.length);
 
@@ -110,7 +111,7 @@ function Leaderboard({ rows, me, loading, total }: { rows: Row[]; me: Standing |
     <Frame className="p-5">
       <div className="flex items-center gap-2 mb-4">
         <Trophy className="h-4 w-4 text-[#EF4444]" />
-        <h2 className="text-xs font-bold tracking-[0.25em] uppercase">Top 5</h2>
+        <h2 className="text-xs font-bold tracking-[0.25em] uppercase">Top 5 <span className="text-white/40">· stays a secret!</span></h2>
         <span className="ml-auto text-[10px] font-mono text-white/40 uppercase tracking-widest">best run per player</span>
       </div>
       {loading && rows.length === 0 ? (
@@ -120,9 +121,18 @@ function Leaderboard({ rows, me, loading, total }: { rows: Row[]; me: Standing |
       ) : rows.length === 0 ? (
         <p className="py-6 text-xs text-white/50 font-mono">No scores yet — be the first on the board.</p>
       ) : (
-        <ol className="space-y-px">
-          {top.map((r) => <LbRow key={r.place} r={r} />)}
-        </ol>
+        <>
+          {topFiveCutoff !== null && (
+            <p className="mb-2 text-right text-[10px] font-mono font-bold tracking-[0.2em] text-[#EF4444]">&gt;{topFiveCutoff}</p>
+          )}
+          <ul className="space-y-px">
+            {top.map((r) => (
+              <li key={r.place} className={`border border-transparent px-3 py-2 text-xs font-mono text-white ${r.isMe ? 'bg-[#DC2626]/20 border-[#EF4444]/50' : 'bg-white/[0.03]'}`}>
+                <span className="truncate">{r.name}{r.isMe ? ' (you)' : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {open && (
@@ -893,6 +903,9 @@ export default function ChristmasGame({
           <p className="mt-3 text-xs sm:text-sm text-white/60 max-w-xl mx-auto">
             Jump over trees and duck under flying ornaments. Space / ↑ / W or tap to jump · ↓ / S to duck. Every run is replayed and verified on the server.
           </p>
+          <p className="mt-2 inline-flex max-w-xl items-center justify-center rounded-lg border border-[#EF4444]/25 bg-[#DC2626]/10 px-3 py-2 text-[10px] sm:text-[11px] font-mono font-bold tracking-wide text-[#ffb4ae]">
+            IMPORTANT: GLOWING FLYING ORNAMENTS ARE OBSTACLES, NOT PORTALS — DUCK UNDER THEM.
+          </p>
         </div>
 
         {phase === 'gate' && <AuthGate />}
@@ -1043,7 +1056,7 @@ export default function ChristmasGame({
                 Use JUMP and DUCK controls. Tapping the game also jumps.
               </p>
               <p className="mt-2 hidden [@media(hover:hover)_and_(pointer:fine)]:block text-[10px] leading-relaxed font-mono text-white/55">
-                Keyboard: Space / ↑ / W to jump · ↓ / S to duck.
+                Keyboard: Space / ↑ / W to jump · ↓ / S to duck. Flying ornaments are obstacles — duck under them, don't jump into them.
               </p>
               <p className="mt-3 text-[11px] font-mono text-white/40 flex items-center gap-2">
                 <Lock className="h-3 w-3" /> Signed in as {sessionEmail} · score is computed on the server, not in your browser.
