@@ -10,6 +10,50 @@ alter table public.game_profiles
   add column if not exists review_reason text,
   add column if not exists reviewed_at timestamptz;
 
+-- Backfill existing Google-linked players so the first daily review includes them.
+update public.game_profiles p
+set google_name = coalesce(
+      nullif(u.raw_user_meta_data ->> 'full_name', ''),
+      nullif(u.raw_user_meta_data ->> 'name', '')
+    ),
+    name_mismatch = (
+      coalesce(
+        nullif(regexp_replace(lower(trim(u.raw_user_meta_data ->> 'full_name')), '[^[:alnum:]]', '', 'g'), ''),
+        nullif(regexp_replace(lower(trim(u.raw_user_meta_data ->> 'name')), '[^[:alnum:]]', '', 'g'), '')
+      ) is not null
+      and regexp_replace(lower(trim(p.display_name)), '[^[:alnum:]]', '', 'g')
+        <> coalesce(
+          nullif(regexp_replace(lower(trim(u.raw_user_meta_data ->> 'full_name')), '[^[:alnum:]]', '', 'g'), ''),
+          nullif(regexp_replace(lower(trim(u.raw_user_meta_data ->> 'name')), '[^[:alnum:]]', '', 'g'), '')
+        )
+    ),
+    review_status = case
+      when coalesce(
+        nullif(regexp_replace(lower(trim(u.raw_user_meta_data ->> 'full_name')), '[^[:alnum:]]', '', 'g'), ''),
+        nullif(regexp_replace(lower(trim(u.raw_user_meta_data ->> 'name')), '[^[:alnum:]]', '', 'g'), '')
+      ) is not null
+      and regexp_replace(lower(trim(p.display_name)), '[^[:alnum:]]', '', 'g')
+        <> coalesce(
+          nullif(regexp_replace(lower(trim(u.raw_user_meta_data ->> 'full_name')), '[^[:alnum:]]', '', 'g'), ''),
+          nullif(regexp_replace(lower(trim(u.raw_user_meta_data ->> 'name')), '[^[:alnum:]]', '', 'g'), '')
+        )
+      then 'pending' else 'clear' end,
+    review_reason = case
+      when coalesce(
+        nullif(regexp_replace(lower(trim(u.raw_user_meta_data ->> 'full_name')), '[^[:alnum:]]', '', 'g'), ''),
+        nullif(regexp_replace(lower(trim(u.raw_user_meta_data ->> 'name')), '[^[:alnum:]]', '', 'g'), '')
+      ) is not null
+      and regexp_replace(lower(trim(p.display_name)), '[^[:alnum:]]', '', 'g')
+        <> coalesce(
+          nullif(regexp_replace(lower(trim(u.raw_user_meta_data ->> 'full_name')), '[^[:alnum:]]', '', 'g'), ''),
+          nullif(regexp_replace(lower(trim(u.raw_user_meta_data ->> 'name')), '[^[:alnum:]]', '', 'g'), '')
+        )
+      then 'Google name differs from entered name.' else null end
+from auth.users u
+where u.id = p.user_id
+  and (u.raw_app_meta_data ->> 'provider' = 'google'
+       or (u.raw_app_meta_data -> 'providers') ? 'google');
+
 create index if not exists game_profiles_review_queue_idx
   on public.game_profiles (review_status, updated_at desc)
   where review_status in ('pending', 'high_priority');
