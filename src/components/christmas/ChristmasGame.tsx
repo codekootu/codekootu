@@ -567,14 +567,16 @@ export default function ChristmasGame({
       const th = themeAt(sc);
       const tk = sim ? sim.tick : Math.floor(now / 16);
       if (sim && sim.tick < 2) stageRef.current = 0;
-      if (th.index > stageRef.current) {
-        stageRef.current = th.index;
-        toastRef.current = { text: `LEVEL ${th.index + 1} · ${th.name}`, from: now };
+      const lvl = sim ? sim.level : 1;
+      if (lvl > Math.max(1, stageRef.current)) {
+        stageRef.current = lvl;
+        toastRef.current = { text: `LEVEL ${lvl} · ${th.name}`, from: now };
       }
 
       drawBackdrop(ctx, dist, flakesRef.current, animateSnow, th, tk, sim ? sim.speed : 0);
       if (sim) {
-        for (const t of sim.trees) {
+        for (let i = Math.max(0, sim.nextIdx - 6); i < sim.trees.length; i++) {
+          const t = sim.trees[i];
           const sx = t.x - sim.dist;
           if (sx > WORLD_W + 40) break;
           if (sx + t.w < -40) continue;

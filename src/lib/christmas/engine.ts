@@ -4,9 +4,9 @@
  * requires an ENGINE_VERSION bump so older active sessions cannot be replayed
  * against different physics.
  */
-export const ENGINE_VERSION = 11;
+export const ENGINE_VERSION = 12;
 export const TICK_RATE = 60;
-export const MAX_TICKS = 216000; // 60-minute abuse-safety ceiling; levels themselves are unbounded
+export const MAX_TICKS = TICK_RATE * 60 * 60 * 24; // 24 h safety bound; a run ends only on a crash
 export const WORLD_W = 960;
 export const WORLD_H = 360;
 export const GROUND_Y = 300;
@@ -16,8 +16,8 @@ export const SANTA_H = 40;
 export const DUCK_H = 22;
 export const GRAVITY = 0.62;
 export const JUMP_V = 12.6;
-export const MAX_JUMPS = 18000;
-export const MAX_INPUTS = 54000;
+export const MAX_JUMPS = 150_000;
+export const MAX_INPUTS = 400_000;
 export const BOT_MIN_SAMPLES = 30;
 export const BOT_MAX_STDEV_TICKS = 3.0;
 
@@ -55,10 +55,24 @@ function makeRng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+/** Level expected at a given distance (score grows by about 1 per 50px). */
+function levelAtDist(dist: number): number {
+  return levelForScore(dist / 50);
+}
+/** 0 at level 1, rising with every level and approaching (never passing) 1. */
+export function difficultyAt(dist: number): number {
+  return 1 - Math.exp(-(levelAtDist(dist) - 1) / 25);
+}
 export function speedAt(dist: number): number {
-  // A logarithmic ramp keeps the opening forgiving and continues increasing
-  // over long runs without making speed alone render the game impossible.
-  return 6.2 + 1.15 * Math.log1p(Math.max(0, dist) / 4000);
+  // Original opening ramp up to 14, then every level adds a little more.
+  // The ceiling keeps the game humanly playable however long the run lasts.
+  return Math.min(14, 6.2 + dist / 5000) + 8 * difficultyAt(dist);
+}
+/** Past this score the run turns brutal. */
+export const BRUTAL_SCORE = 13000;
+/** 0 below BRUTAL_SCORE, then 0.5 at once, reaching 1 at 20,000. */
+function brutalAt(score: number): number {
+  return score < BRUTAL_SCORE ? 0 : Math.min(1, 0.5 + (score - BRUTAL_SCORE) / 14000);
 }
 function windowAbove(height: number, speed: number): number {
   const disc = JUMP_V * JUMP_V - 2 * GRAVITY * height;
@@ -99,7 +113,7 @@ export class Sim {
   private rng: () => number;
   private genX = 720;
   private lastWasAir = false;
-  private nextIdx = 0;
+  nextIdx = 0;
   constructor(seed: number) {
     this.seed = seed >>> 0;
     this.rng = makeRng(this.seed);
@@ -193,9 +207,12 @@ export class Sim {
     const s = speedAt(x0);
     const air = AIR_TICKS * s; // horizontal px covered by one full jump
 
-    // Flying ornaments become more common as distance grows, but never spawn
-    // back-to-back; this preserves a readable reaction window.
-    const airChance = x0 > 1500 ? Math.min(0.46, 0.12 + 0.055 * Math.log1p(x0 / 5000)) : 0;
+    // Score the player will have on reaching this spot.
+    const brutal = brutalAt(this.obstacles.length * 10 + x0 / 100);
+
+    // Duck (air) obstacles: a single hazard you cannot jump. Only appear after
+    // a warm-up and never right after another one, so they stay readable.
+    const airChance = x0 > 1500 ? Math.min(0.34, 0.14 + x0 / 60000) + 0.12 * difficultyAt(x0) : 0;
     const makeAir = !this.lastWasAir && airChance > 0 && r() < airChance;
     this.lastWasAir = makeAir;
 
@@ -204,17 +221,40 @@ export class Sim {
       const w = 54 + Math.floor(r() * 24);
       this.obstacles.push({ x: x0, w, h: 18, kind: Math.floor(r() * 4), type: 'air' });
       end = x0 + w;
+    } else if (brutal > 0 && r() < 0.7 * brutal) {
+      end = this.spawnPrecisionCluster(x0, s, brutal);
     } else {
       end = this.spawnTreeCluster(x0, s);
     }
 
-    // Spacing tightens gradually with distance, but retains a generous
-    // guaranteed recovery window after every obstacle.
-    const pressure = Math.log1p(x0 / 7000);
-    const clearFactor = Math.max(0.78, 0.98 - pressure * 0.035);
-    const randomFactor = Math.max(0.48, 0.95 - pressure * 0.045);
-    const gap = Math.floor(air * clearFactor + 110 + r() * (air * randomFactor + 160));
+    // Reference spacing rule: always at least one full jump (+110px) of clear
+    // ground after an obstacle, plus a random extra so rhythm is never fixed.
+    // Both the minimum and the random extra shrink as levels go up.
+    const k = difficultyAt(x0);
+    const gap = Math.floor(air * 0.95 + 110 - 50 * k + r() * (air * 0.95 + 160) * (1 - 0.6 * k) * (1 - 0.5 * brutal));
     this.genX = end + gap;
+  }
+
+  /**
+   * A wide, tall cluster sized from the jump physics so that the take-off
+   * window is only 9 ticks (0.15 s), shrinking to 6 ticks (0.10 s).
+   */
+  private spawnPrecisionCluster(x0: number, s: number, brutal: number): number {
+    const r = this.rng;
+    const hMax = 76 + Math.floor(r() * 11); // 76..86
+    const windowTicks = 12 - 6 * brutal;
+    const span = Math.floor(windowAbove(hMax, s) - windowTicks * s) - (SANTA_W - 6);
+    const count = span > 200 ? 4 : 3;
+    const w = Math.min(42, Math.floor(span / count));
+    const gap = Math.floor((span - w * count) / (count - 1));
+    const tall = Math.floor(r() * count);
+    for (let i = 0; i < count; i++) {
+      this.obstacles.push({
+        x: x0 + i * (w + gap), w, h: i === tall ? hMax : hMax - 6,
+        kind: Math.floor(r() * 4), type: 'ground',
+      });
+    }
+    return x0 + count * w + (count - 1) * gap;
   }
 
   /** Reference cluster logic: 1-3 trees, shrunk until ONE jump can clear it. */
@@ -222,13 +262,8 @@ export class Sim {
     const r = this.rng;
     let count = 1;
     const roll = r();
-    const pressure = Math.log1p(x0 / 6000);
-    const twoChance = Math.min(0.58, 0.16 + pressure * 0.105);
-    const threeChance = Math.min(0.27, Math.max(0, pressure - 1.2) * 0.075);
-    const fourChance = Math.min(0.12, Math.max(0, pressure - 2.2) * 0.035);
-    if (roll < fourChance) count = 4;
-    else if (roll < fourChance + threeChance) count = 3;
-    else if (roll < fourChance + threeChance + twoChance) count = 2;
+    if (x0 > 3000 && roll < 0.28 + 0.3 * difficultyAt(x0)) count = 2;
+    if (x0 > 14000 && roll < 0.12 + 0.18 * difficultyAt(x0)) count = 3;
 
     const heights: number[] = [];
     const widths: number[] = [];

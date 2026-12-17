@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   const { supabase, user } = await requireUser();
   if (!user) return json({ error: 'unauthorized' }, 401);
 
-  const body = (await readJson(req)) as {
+  const body = (await readJson(req, 4 * 1024 * 1024)) as {
     sessionId?: unknown;
     endTick?: unknown;
     jumps?: unknown;
