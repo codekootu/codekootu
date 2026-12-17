@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import ChristmasGame from '@/components/christmas/ChristmasGame';
 import ChristmasComingSoon from '@/components/christmas/ChristmasComingSoon';
 import { canAccessChristmasGame } from '@/lib/christmas/launch';
+import { isBlockedChristmasEmail } from '@/lib/christmas/blocked-emails';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -14,6 +15,18 @@ export const metadata: Metadata = {
 export default async function ChristmasGamePage() {
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();
+  // Deny explicitly blocked accounts before loading any player data.
+  if (isBlockedChristmasEmail(user?.email)) {
+    return (
+      <main className="min-h-screen bg-black text-white flex items-center justify-center px-6">
+        <section className="max-w-md border border-red-500/40 bg-red-950/20 p-8 text-center">
+          <p className="text-xs font-bold tracking-[0.25em] uppercase text-red-400">Access restricted</p>
+          <h1 className="mt-3 text-2xl font-bold">This account cannot access the game.</h1>
+          <p className="mt-3 text-sm leading-relaxed text-white/65">If you believe this is a mistake, contact the Code Kootu team.</p>
+        </section>
+      </main>
+    );
+  }
   // The launch decision is made on the server; a client clock or supplied email cannot unlock it.
   if (!canAccessChristmasGame(user)) return <ChristmasComingSoon />;
 
