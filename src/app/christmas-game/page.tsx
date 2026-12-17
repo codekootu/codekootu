@@ -22,5 +22,11 @@ export default async function ChristmasGamePage() {
     const { data } = await supabase.from('game_profiles').select('display_name, phone').eq('user_id', user.id).maybeSingle();
     if (data) profile = { displayName: data.display_name, phone: data.phone };
   }
-  return <ChristmasGame sessionEmail={user?.email?.toLowerCase() ?? null} initialProfile={profile} />;
+  const suggestedName = typeof user?.user_metadata?.full_name === 'string'
+    ? user.user_metadata.full_name
+    : typeof user?.user_metadata?.name === 'string'
+      ? user.user_metadata.name
+      : '';
+
+  return <ChristmasGame sessionEmail={user?.email?.toLowerCase() ?? null} initialProfile={profile} suggestedName={suggestedName} />;
 }
