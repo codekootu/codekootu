@@ -718,7 +718,7 @@ export default function ChristmasGame({
       setFullscreenFallback(true);
     }
     if (startLockRef.current) return;
-    startBgm();
+    if (musicEnabled) startBgm();
     startLockRef.current = true;
     setErrorMsg(null);
     setResult(null);
@@ -838,7 +838,7 @@ export default function ChristmasGame({
 
   // Original royalty-free chiptune: bright winter bells over a bouncy pulse.
   function startBgm() {
-    if (!musicEnabled || musicTimerRef.current !== null) return;
+    if (musicTimerRef.current !== null) return;
     const audio = getMusicContext();
     if (!audio) return;
     void audio.resume().catch(() => undefined);
@@ -859,7 +859,6 @@ export default function ChristmasGame({
     };
     musicStepRef.current = 0;
     const tick = () => {
-      if (!musicEnabled) return;
       const step = musicStepRef.current++ % melody.length;
       playNote(melody[step], 0.17, 0.018, 'triangle');
       if (step % 4 === 0) playNote(bass[Math.floor(step / 4) % bass.length], 0.2, 0.012, 'sine');
@@ -1023,7 +1022,10 @@ export default function ChristmasGame({
                 <div className="mb-2 flex items-center justify-between gap-2 text-[9px] font-mono uppercase tracking-wider"><span className="text-white/55">LEVEL {String(currentLevel).padStart(2, '0')} PROGRESS</span><span className="text-[#FF2A3C]">{Math.round(levelProgress)}% <span className="text-white/45">TO LEVEL {String(currentLevel + 1).padStart(2, '0')}</span></span></div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-[#303036]"><div className="h-full rounded-full bg-gradient-to-r from-[#B91C32] to-[#FF2A3C] shadow-[0_0_12px_rgba(255,42,60,.65)] transition-[width] duration-150" style={{ width: `${levelProgress}%` }} /></div>
               </div>
-              <div className="sm:hidden mb-2 flex justify-end"><button type="button" onClick={() => setSoundEnabled(v => !v)} aria-pressed={soundEnabled} className="inline-flex items-center gap-2 rounded-lg border border-[#27272a] bg-[#111114] px-3 py-2 text-[9px] font-mono font-bold tracking-[0.16em] text-white/80">{soundEnabled ? <Volume2 className="h-3.5 w-3.5 text-[#FF2A3C]" /> : <VolumeX className="h-3.5 w-3.5 text-white/45" />}SOUND {soundEnabled ? 'ON' : 'OFF'}</button></div>
+              <div className="sm:hidden mb-2 flex justify-end gap-2">
+                <button type="button" onClick={() => setSoundEnabled(v => !v)} aria-pressed={soundEnabled} className="inline-flex items-center gap-2 rounded-lg border border-[#27272a] bg-[#111114] px-3 py-2 text-[9px] font-mono font-bold tracking-[0.16em] text-white/80">{soundEnabled ? <Volume2 className="h-3.5 w-3.5 text-[#FF2A3C]" /> : <VolumeX className="h-3.5 w-3.5 text-white/45" />}SFX {soundEnabled ? 'ON' : 'OFF'}</button>
+                <button type="button" onClick={toggleMusic} aria-pressed={musicEnabled} className="inline-flex items-center gap-2 rounded-lg border border-[#27272a] bg-[#111114] px-3 py-2 text-[9px] font-mono font-bold tracking-[0.16em] text-white/80">{musicEnabled ? <Music2 className="h-3.5 w-3.5 text-[#FF2A3C]" /> : <Music4 className="h-3.5 w-3.5 text-white/45" />}MUSIC {musicEnabled ? 'ON' : 'OFF'}</button>
+              </div>
               <div className="hidden sm:block mb-3 border border-white/10 bg-white/[0.03] p-3">
                 <div className="mb-2 flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-white/55">
                   <span>Level {currentLevel}</span><span>{Math.round(levelProgress)}% to level {currentLevel + 1}</span>
@@ -1106,19 +1108,19 @@ export default function ChristmasGame({
                 </div>
               </Frame>
 
-              <div className="hidden [@media(max-width:1024px)_and_(pointer:coarse)]:grid mt-3 grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)] gap-2 w-full">
+              <div className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)] gap-2 rounded-2xl border border-white/10 bg-[#08090c]/90 p-2 shadow-[0_12px_40px_rgba(0,0,0,.65)] backdrop-blur-xl [@media(max-width:1024px)_and_(pointer:coarse)]:grid hidden">
                 <button
                   type="button"
                   disabled={!interactive}
                   onPointerDown={(e) => { e.preventDefault(); jumpBufRef.current = JUMP_BUFFER_TICKS; playArcadeTone(620); }}
-                  className="min-h-[68px] rounded-xl select-none touch-none border border-[#FF2A3C] bg-[#B91C32] hover:bg-[#DC263F] active:bg-[#7F1D2D] disabled:opacity-50 text-white text-sm font-black tracking-[0.16em] uppercase shadow-[0_0_18px_rgba(220,38,38,0.35)]"
+                  className="min-h-[76px] rounded-xl select-none touch-none border border-[#FF2A3C] bg-[#B91C32] hover:bg-[#DC263F] active:bg-[#7F1D2D] disabled:opacity-50 text-white text-sm font-black tracking-[0.16em] uppercase shadow-[0_0_18px_rgba(220,38,38,0.35)]"
                   aria-label="Jump"
                 >↑ JUMP</button>
                 <button
                   type="button"
                   onClick={togglePause}
                   disabled={phase !== 'playing' && phase !== 'paused'}
-                  className="min-h-[68px] rounded-xl select-none touch-none border border-[#34343a] bg-[#111114] text-white text-xl font-black disabled:opacity-30"
+                  className="min-h-[76px] rounded-xl select-none touch-none border border-[#34343a] bg-[#111114] text-white text-xl font-black disabled:opacity-30"
                   aria-label={phase === 'paused' ? 'Resume game' : 'Pause game'}
                 >{phase === 'paused' ? '▶' : 'Ⅱ'}</button>
                 <button
@@ -1132,11 +1134,11 @@ export default function ChristmasGame({
                   onPointerUp={endDuck}
                   onPointerCancel={endDuck}
                   onLostPointerCapture={endDuck}
-                  className="min-h-[68px] rounded-xl select-none touch-none border border-[#34343a] bg-[#111114] hover:bg-[#1c1c22] active:bg-[#292930] disabled:opacity-50 text-white text-sm font-black tracking-[0.16em] uppercase"
+                  className="min-h-[76px] rounded-xl select-none touch-none border border-[#34343a] bg-[#111114] hover:bg-[#1c1c22] active:bg-[#292930] disabled:opacity-50 text-white text-sm font-black tracking-[0.16em] uppercase"
                   aria-label="Duck"
                 >↓ DUCK</button>
               </div>
-              <p className="mt-2 hidden [@media(max-width:1024px)_and_(pointer:coarse)]:block text-[10px] leading-relaxed font-mono text-white/55">
+              <p className="mt-2 mb-28 hidden [@media(max-width:1024px)_and_(pointer:coarse)]:block text-[10px] leading-relaxed font-mono text-white/55">
                 Use JUMP and DUCK controls. Tapping the game also jumps.
               </p>
               <p className="mt-2 hidden [@media(hover:hover)_and_(pointer:fine)]:block text-[10px] leading-relaxed font-mono text-white/55">
