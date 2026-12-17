@@ -826,6 +826,87 @@ export default function ChristmasGame({
 
   const showCanvas = sessionEmail && profile && phase !== 'gate' && phase !== 'profile';
   const interactive = phase === 'playing';
+  function getMusicContext() {
+    if (typeof window === 'undefined') return null;
+    try {
+      const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioContextClass) return null;
+      if (!musicContextRef.current) musicContextRef.current = new AudioContextClass();
+      return musicContextRef.current;
+    } catch { return null; }
+  }
+
+  // Original royalty-free chiptune: bright winter bells over a bouncy pulse.
+  function startBgm() {
+    if (!musicEnabled || musicTimerRef.current !== null) return;
+    const audio = getMusicContext();
+    if (!audio) return;
+    void audio.resume().catch(() => undefined);
+    const melody = [659, 784, 988, 784, 698, 880, 1047, 880, 659, 784, 988, 1319, 1175, 988, 880, 784];
+    const bass = [165, 196, 220, 196];
+    const playNote = (frequency: number, duration: number, volume: number, type: OscillatorType) => {
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(frequency, audio.currentTime);
+      gain.gain.setValueAtTime(0.0001, audio.currentTime);
+      gain.gain.exponentialRampToValueAtTime(volume, audio.currentTime + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audio.destination);
+      osc.start();
+      osc.stop(audio.currentTime + duration + 0.025);
+    };
+    musicStepRef.current = 0;
+    const tick = () => {
+      if (!musicEnabled) return;
+      const step = musicStepRef.current++ % melody.length;
+      playNote(melody[step], 0.17, 0.018, 'triangle');
+      if (step % 4 === 0) playNote(bass[Math.floor(step / 4) % bass.length], 0.2, 0.012, 'sine');
+      if (step % 2 === 0) playNote(melody[step] * 2, 0.09, 0.006, 'sine');
+    };
+    tick();
+    musicTimerRef.current = window.setInterval(tick, 215);
+  }
+
+  function stopBgm() {
+    if (musicTimerRef.current !== null) window.clearInterval(musicTimerRef.current);
+    musicTimerRef.current = null;
+  }
+
+  function toggleMusic() {
+    setMusicEnabled((enabled) => {
+      const next = !enabled;
+      if (next) window.setTimeout(() => startBgm(), 0);
+      else stopBgm();
+      return next;
+    });
+  }
+
+  function playDuckSound() {
+    if (!soundEnabled || typeof window === 'undefined') return;
+    const audio = getMusicContext();
+    if (!audio) return;
+    void audio.resume().catch(() => undefined);
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, audio.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(235, audio.currentTime + 0.13);
+    gain.gain.setValueAtTime(0.0001, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.055, audio.currentTime + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.15);
+    osc.connect(gain);
+    gain.connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + 0.17);
+  }
+
+  useEffect(() => () => {
+    stopBgm();
+    if (musicContextRef.current) void musicContextRef.current.close();
+  }, []);
+
   function playArcadeTone(frequency = 660) {
     if (!soundEnabled || typeof window === 'undefined') return;
     try {
