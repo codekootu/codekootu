@@ -661,6 +661,11 @@ export default function ChristmasGame({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (phaseRef.current === 'saved' && e.code === 'Space') {
+        e.preventDefault();
+        void startRun();
+        return;
+      }
       if (phaseRef.current !== 'playing') return;
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW' ||
           e.code === 'ArrowDown' || e.code === 'KeyS') e.preventDefault();
