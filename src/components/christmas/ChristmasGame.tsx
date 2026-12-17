@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Loader2, Lock, LogOut, Snowflake, Trophy, Sparkles, Volume2, VolumeX, Music2, Music4 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ENGINE_VERSION, MAX_TICKS, MAX_INPUTS, MAX_JUMPS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y, levelForScore, scoreThresholdForLevel, encodeDuckStart, encodeDuckEnd } from '@/lib/christmas/engine';
+import { drawDistractions } from './distractions';
 import { validateName, validatePhone } from '@/lib/christmas/validation';
 import { drawBackdrop, drawSanta, drawTree, makeFlakes, themeAt, type Flake } from './sprites';
 
@@ -419,6 +420,12 @@ export default function ChristmasGame({
   const musicContextRef = useRef<AudioContext | null>(null);
   const musicTimerRef = useRef<number | null>(null);
   const musicStepRef = useRef(0);
+  const distractionSlotRef = useRef(-1);
+  const soundOnRef = useRef(true);
+
+  useEffect(() => {
+    soundOnRef.current = soundEnabled;
+  }, [soundEnabled]);
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -593,6 +600,10 @@ export default function ChristmasGame({
         }
       } else {
         drawSanta(ctx, 0, true, tk, th, false);
+      }
+
+      if (sim && !sim.dead && phaseRef.current === 'playing') {
+        drawDistractions(ctx, sim, distractionSlotRef, soundOnRef.current ? musicContextRef.current : null);
       }
 
       // HUD

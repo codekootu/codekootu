@@ -4,7 +4,7 @@
  * requires an ENGINE_VERSION bump so older active sessions cannot be replayed
  * against different physics.
  */
-export const ENGINE_VERSION = 13;
+export const ENGINE_VERSION = 15;
 export const TICK_RATE = 60;
 export const MAX_TICKS = TICK_RATE * 60 * 60 * 24; // 24 h safety bound; a run ends only on a crash
 export const WORLD_W = 960;
@@ -53,7 +53,7 @@ export function scoreThresholdForLevel(level: number): number {
  * Only + - * / and Math.sqrt are used (no exp/pow/log): those are exactly rounded
  * everywhere, so the browser and the server replay stay bit-identical for 24 h.
  *
- *   score      speed (px/tick)   what it should feel like
+ *   stage      speed (px/tick)   what it should feel like
  *   0-1k       6 -> 13           gentle opening
  *   1k-8k      13 -> 28          a steady, noticeable climb
  *   8k-13k     28 -> 35          really tough: big clusters, tall trees, little breathing room
@@ -84,12 +84,29 @@ export const DIFFICULTY_BY_SCORE: Knots = [
   [0, 0], [1000, 0], [3000, 0.1], [5000, 0.22], [8000, 0.45], [10000, 0.58],
   [13000, 0.78], [15000, 0.88], [20000, 1],
 ];
-export function speedForScore(score: number): number { return lerpTable(score, SPEED_BY_SCORE); }
-export function difficultyForScore(score: number): number { return lerpTable(score, DIFFICULTY_BY_SCORE); }
-/** Points per cleared pattern: 10 at the start, rising slowly to 20 by score 21,000. */
-export const POINTS_BONUS_MAX = 10;
+/**
+ * The tables are keyed to "stage". Up to 4000, stage == score. After that the climb is
+ * stretched so the hardest setting arrives after about 20 minutes of play.
+ */
+const STRETCH_FROM = 4000;
+const STRETCH = 3.65;
+const PEAK_STAGE = 30000;
+export const PEAK_SCORE = Math.ceil(STRETCH_FROM + (PEAK_STAGE - STRETCH_FROM) * STRETCH);
+function stageFor(score: number): number {
+  return score <= STRETCH_FROM ? score : STRETCH_FROM + (score - STRETCH_FROM) / STRETCH;
+}
+export function speedForScore(score: number): number { return lerpTable(stageFor(score), SPEED_BY_SCORE); }
+export function difficultyForScore(score: number): number { return lerpTable(stageFor(score), DIFFICULTY_BY_SCORE); }
+/**
+ * Points per cleared pattern. They grow with the difficulty, so the score climbs
+ * faster as the game gets faster. Speed is keyed to score, so higher values here also
+ * make each difficulty stage arrive sooner in real time.
+ */
+export const POINTS_BY_SCORE: Knots = [
+  [0, 10], [1000, 14], [2000, 20], [4000, 32], [8000, 50], [13000, 70], [20000, 90],
+];
 export function pointsForScore(score: number): number {
-  return 10 + Math.floor(POINTS_BONUS_MAX * lerpTable(score, [[0, 0], [1000, 0], [21000, 1]]));
+  return Math.floor(lerpTable(stageFor(score), POINTS_BY_SCORE));
 }
 
 /*
@@ -338,7 +355,7 @@ export class Sim {
 
     // Largest cluster unlocked at this score.
     let maxK = 1;
-    for (let k = 2; k <= CLUSTER_MAX; k++) if (S >= CLUSTER_GATE_S[k - 2]) maxK = k;
+    for (let k = 2; k <= CLUSTER_MAX; k++) if (stageFor(S) >= CLUSTER_GATE_S[k - 2]) maxK = k;
 
     // Start: the reference odds (28% pairs, 12% triples). Each extra tree is `ratio` as
     // likely as the one before; ratio climbs toward 0.95 so late clusters run long.
