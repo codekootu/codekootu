@@ -288,15 +288,17 @@ function AuthGate() {
 function ProfileForm({
   email,
   initial,
+  suggestedName,
   onSaved,
   onCancel,
 }: {
   email: string;
   initial: Profile | null;
+  suggestedName: string;
   onSaved: (p: Profile) => void;
   onCancel?: () => void;
 }) {
-  const [name, setName] = useState(initial?.displayName ?? '');
+  const [name, setName] = useState(initial?.displayName ?? suggestedName);
   const [phone, setPhone] = useState(initial?.phone ?? '');
   const [errs, setErrs] = useState<{ name?: string; phone?: string; form?: string }>({});
   const [rulesConfirmed, setRulesConfirmed] = useState(false);
@@ -339,7 +341,7 @@ function ProfileForm({
     <Frame className="p-7 sm:p-9 max-w-md w-full mx-auto">
       <div className="text-[#EF4444] text-[10px] font-bold tracking-[0.3em] uppercase mb-3">Player card</div>
       <h2 className="text-2xl font-bold tracking-tight mb-2">Who&apos;s jumping?</h2>
-      <p className="text-xs text-white/60 leading-relaxed mb-5">Use your real name and a valid mobile number. Your name appears on the leaderboard; your email and phone stay private.</p>
+      <p className="text-xs text-white/60 leading-relaxed mb-5">Your Google name and email are filled in when available. Please confirm your real name and enter a valid mobile number below. Google sign-in does not reliably share your phone number, so we ask for it separately. Your email and phone stay private.</p>
 
       <div className="mb-5 border border-[#EF4444]/50 bg-[#DC2626]/10 p-4">
         <p className="text-[10px] font-bold tracking-[0.2em] uppercase text-[#fca5a5] mb-2">Important · Player identity rules</p>
@@ -387,9 +389,11 @@ function ProfileForm({
 export default function ChristmasGame({
   sessionEmail,
   initialProfile,
+  suggestedName,
 }: {
   sessionEmail: string | null;
   initialProfile: Profile | null;
+  suggestedName: string;
 }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
@@ -869,6 +873,7 @@ export default function ChristmasGame({
           <ProfileForm
             email={sessionEmail}
             initial={profile}
+            suggestedName={suggestedName}
             onCancel={profile ? () => { setEditing(false); setPhase('ready'); } : undefined}
             onSaved={(p) => {
               setProfile(p);
