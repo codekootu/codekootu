@@ -121,10 +121,12 @@ function Leaderboard({ rows, me, loading, total }: { rows: Row[]; me: Standing |
       ) : rows.length === 0 ? (
         <p className="py-6 text-xs text-white/50 font-mono">No scores yet — be the first on the board.</p>
       ) : (
-        {cutoff !== null && <p className="mb-2 text-[10px] font-mono uppercase tracking-widest text-white/50">Above {cutoff}</p>}
-        <ol className="space-y-px">
-          {top.map((r) => <LbRow key={r.place} r={r} hideScore />)}
-        </ol>
+        <>
+          {cutoff !== null && <p className="mb-2 text-[10px] font-mono uppercase tracking-widest text-white/50">Above {cutoff}</p>}
+          <ol className="space-y-px">
+            {top.map((r) => <LbRow key={r.place} r={r} hideScore />)}
+          </ol>
+        </>
       )}
 
       {open && (
