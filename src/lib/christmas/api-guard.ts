@@ -71,6 +71,30 @@ export async function readJson(req: Request, maxBytes = 64 * 1024): Promise<unkn
   }
 }
 
+/**
+ * A flagged identity is denied access to the game and game APIs until an admin
+ * explicitly changes review_status to 'reviewed'. The profile submission route
+ * can still create the initial flag because profiles without a review row pass.
+ */
+export async function isIdentityReviewBlocked(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('game_profiles')
+    .select('review_status')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  // If the migration has not been applied yet, don't lock out every player.
+  if (error) {
+    console.error('[christmas] identity review lookup failed:', error.code, error.message);
+    return false;
+  }
+
+  return data?.review_status === 'pending' || data?.review_status === 'high_priority';
+}
+
 /** Verified user (JWT validated by Supabase Auth, not just read from the cookie). */
 export async function requireUser() {
   const supabase = createClient();
@@ -78,12 +102,23 @@ export async function requireUser() {
     data: { user },
     error,
   } = await supabase.auth.getUser();
-  if (error || !user || !user.email || isBlockedChristmasEmail(user.email) || !canAccessChristmasGame(user)) return { supabase, user: null as null };
+  if (error || !user || !user.email || isBlockedChristmasEmail(user.email) || !canAccessChristmasGame(user)) {
+    return { supabase, user: null as null, identityReviewBlocked: false };
+  }
+
+  if (await isIdentityReviewBlocked(supabase, user.id)) {
+    return { supabase, user: null as null, identityReviewBlocked: true };
+  }
+
   const metadata = user.user_metadata ?? {};
   const isGoogleAccount = user.app_metadata?.provider === 'google'
     || (Array.isArray(user.app_metadata?.providers) && user.app_metadata.providers.includes('google'));
   const googleName = isGoogleAccount
     ? (typeof metadata.full_name === 'string' ? metadata.full_name : typeof metadata.name === 'string' ? metadata.name : null)
     : null;
-  return { supabase, user: { id: user.id, email: user.email.toLowerCase(), googleName } };
+  return {
+    supabase,
+    identityReviewBlocked: false,
+    user: { id: user.id, email: user.email.toLowerCase(), googleName },
+  };
 }
