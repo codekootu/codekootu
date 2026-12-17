@@ -4,7 +4,7 @@
  * requires an ENGINE_VERSION bump so older active sessions cannot be replayed
  * against different physics.
  */
-export const ENGINE_VERSION = 9;
+export const ENGINE_VERSION = 10;
 export const TICK_RATE = 60;
 export const MAX_TICKS = 36000; // server-enforced 10 minute hard cap
 export const WORLD_W = 960;
@@ -56,8 +56,9 @@ function makeRng(seed: number) {
   };
 }
 export function speedAt(dist: number): number {
-  // Smoothly approaches a hard cap; no level ceiling.
-  return Math.min(25, 6.4 + dist / 3200);
+  // Same curve as the original reference build: gentle ramp, hard cap.
+  const s = 6.2 + dist / 5000;
+  return s > 14 ? 14 : s;
 }
 function windowAbove(height: number, speed: number): number {
   const disc = JUMP_V * JUMP_V - 2 * GRAVITY * height;
@@ -97,6 +98,7 @@ export class Sim {
   get trees() { return this.obstacles; }
   private rng: () => number;
   private genX = 720;
+  private lastWasAir = false;
   private nextIdx = 0;
   constructor(seed: number) {
     this.seed = seed >>> 0;
@@ -106,10 +108,9 @@ export class Sim {
   get score(): number { return this.cleared * 10 + Math.floor(this.dist / 100); }
   get level(): number { return levelForScore(this.score); }
   get speed(): number {
-    const base = speedAt(this.dist);
-    // Brief deterministic gust every 37–53 seconds, derived from simulation tick.
-    const cycle = this.tick % 2700;
-    return cycle > 2250 && cycle < 2370 ? Math.min(25, base * 1.08) : base;
+    // No gusts / no per-tick modifiers: every gap is computed from this exact
+    // speed, so spacing stays fair for the whole run.
+    return speedAt(this.dist);
   }
   step(jumpPressed: boolean, duckHeld = false): boolean {
     if (this.dead) return false;
@@ -190,68 +191,68 @@ export class Sim {
     const r = this.rng;
     const x0 = this.genX;
     const s = speedAt(x0);
-    const lvl = levelForScore(Math.floor(x0 / 100) + this.cleared * 10);
-    const tier = Math.log2(Math.max(1, lvl));
+    const air = AIR_TICKS * s; // horizontal px covered by one full jump
 
-    // Difficulty continues to scale beyond the early levels. Cluster and
-    // mixed jump/duck patterns add variety without relying only on raw speed.
-    const airChance = Math.min(0.84, 0.16 + tier * 0.085);
-    const comboChance = Math.min(0.82, 0.08 + tier * 0.085);
-    const clusterChance = Math.min(0.82, 0.10 + tier * 0.055);
-    const makeAir = x0 > 520 && r() < airChance;
-    const makeCombo = x0 > 1800 && r() < comboChance;
-    const makeCluster = !makeAir && x0 > 900 && r() < clusterChance;
+    // Duck (air) obstacles: a single hazard you cannot jump. Only appear after
+    // a warm-up and never right after another one, so they stay readable.
+    const airChance = x0 > 1500 ? Math.min(0.34, 0.14 + x0 / 60000) : 0;
+    const makeAir = !this.lastWasAir && airChance > 0 && r() < airChance;
+    this.lastWasAir = makeAir;
 
-    const width = makeAir ? 54 + Math.floor(r() * 24) : 30 + Math.floor(r() * 18);
-    const height = makeAir ? 18 : 34 + Math.floor(r() * (40 + Math.min(22, tier * 2)));
-    this.obstacles.push({
-      x: x0, w: width, h: height, kind: Math.floor(r() * 4),
-      type: makeAir ? 'air' : 'ground',
-    });
+    let end: number;
+    if (makeAir) {
+      const w = 54 + Math.floor(r() * 24);
+      this.obstacles.push({ x: x0, w, h: 18, kind: Math.floor(r() * 4), type: 'air' });
+      end = x0 + w;
+    } else {
+      end = this.spawnTreeCluster(x0, s);
+    }
 
-    let patternEnd = x0 + width;
-    if (makeCluster) {
-      const count = Math.min(9, 2 + Math.floor(tier / 1.5) + Math.floor(r() * 2));
-      for (let n = 0; n < count; n++) {
-        const clusterGap = Math.ceil(s * (13 + Math.floor(r() * 13)) + 12);
-        const clusterX = patternEnd + clusterGap;
-        const clusterW = 28 + Math.floor(r() * 24);
-        const clusterH = 32 + Math.floor(r() * (42 + Math.min(18, tier * 2)));
-        this.obstacles.push({
-          x: clusterX, w: clusterW, h: clusterH,
-          kind: Math.floor(r() * 4), type: 'ground',
-        });
-        patternEnd = clusterX + clusterW;
+    // Reference spacing rule: always at least one full jump (+110px) of clear
+    // ground after an obstacle, plus a random extra so rhythm is never fixed.
+    const gap = Math.floor(air * 0.95 + 110 + r() * (air * 0.95 + 160));
+    this.genX = end + gap;
+  }
+
+  /** Reference cluster logic: 1-3 trees, shrunk until ONE jump can clear it. */
+  private spawnTreeCluster(x0: number, s: number): number {
+    const r = this.rng;
+    let count = 1;
+    const roll = r();
+    if (x0 > 3000 && roll < 0.28) count = 2;
+    if (x0 > 14000 && roll < 0.12) count = 3;
+
+    const heights: number[] = [];
+    const widths: number[] = [];
+    const gaps: number[] = [];
+    for (let i = 0; i < count; i++) {
+      heights.push(34 + Math.floor(r() * 49)); // 34..82
+      widths.push(26 + Math.floor(r() * 17)); // 26..42
+      gaps.push(16 + Math.floor(r() * 18)); // 16..33 inside cluster
+    }
+
+    // A cluster must always be beatable with a single jump.
+    for (;;) {
+      let hMax = 0;
+      let span = 0;
+      for (let i = 0; i < count; i++) {
+        if (heights[i] > hMax) hMax = heights[i];
+        span += widths[i] + (i > 0 ? gaps[i] : 0);
       }
+      const win = windowAbove(hMax, s);
+      if (count === 1 || span + SANTA_W + 3 * s <= win) break;
+      count--;
     }
 
-    // Recovery windows tighten progressively, with a playable lower bound.
-    const recoveryTicks = Math.max(30, 66 - Math.floor(tier * 3));
-    const variedGap = (minimumTicks: number): number => {
-      const roll = r();
-      let extraTicks: number;
-      if (roll < 0.30) extraTicks = Math.floor(r() * 8);
-      else if (roll < 0.78) extraTicks = 8 + Math.floor(r() * 20);
-      else if (roll < 0.95) extraTicks = 28 + Math.floor(r() * 28);
-      else extraTicks = 56 + Math.floor(r() * 42);
-      return Math.ceil(s * (minimumTicks + extraTicks) + 92);
-    };
-    let gap = variedGap(recoveryTicks);
-
-    if (makeCombo) {
-      const secondType: Obstacle['type'] = makeAir ? 'ground' : 'air';
-      const comboRecoveryTicks = Math.max(34, 50 + Math.floor(r() * 30) - Math.floor(tier * 1.5));
-      const secondX = patternEnd + Math.ceil(s * comboRecoveryTicks + 100);
-      const secondW = secondType === 'air' ? 54 + Math.floor(r() * 20) : 32 + Math.floor(r() * 16);
+    let x = x0;
+    for (let i = 0; i < count; i++) {
+      if (i > 0) x += gaps[i];
       this.obstacles.push({
-        x: secondX, w: secondW,
-        h: secondType === 'air' ? 18 : 38 + Math.floor(r() * 25),
-        kind: Math.floor(r() * 4), type: secondType,
+        x, w: widths[i], h: heights[i], kind: Math.floor(r() * 4), type: 'ground',
       });
-      patternEnd = secondX + secondW;
-      gap = variedGap(Math.max(32, 68 - Math.floor(tier * 3)));
+      x += widths[i];
     }
-    this.genX = patternEnd + gap;
+    return x;
   }
 }
 
