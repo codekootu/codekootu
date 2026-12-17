@@ -57,7 +57,7 @@ function Frame({ children, className = '' }: { children: React.ReactNode; classN
   );
 }
 
-function LbRow({ r }: { r: Row }) {
+function LbRow({ r, hideScore = false }: { r: Row; hideScore?: boolean }) {
   return (
     <li
       className={`flex items-center gap-3 px-3 py-2 text-xs font-mono ${
@@ -67,7 +67,7 @@ function LbRow({ r }: { r: Row }) {
       <span className={`w-8 text-right ${r.place <= 3 ? 'text-[#EF4444] font-bold' : 'text-white/50'}`}>{r.place}</span>
       <span className="flex-1 truncate text-white">{r.name}{r.isMe ? ' (you)' : ''}</span>
       <span className="text-[10px] text-white/40">L{levelForScore(r.score)}</span>
-      <span className="tabular-nums text-white font-bold">{r.score}</span>
+      {!hideScore && <span className="tabular-nums text-white font-bold">{r.score}</span>}
     </li>
   );
 }
@@ -77,6 +77,7 @@ function Leaderboard({ rows, me, loading, total }: { rows: Row[]; me: Standing |
   const [allRows, setAllRows] = useState<Row[] | null>(null);
   const [allLoading, setAllLoading] = useState(false);
   const top = rows.slice(0, 5);
+  const cutoff = top.length === 5 ? Math.min(...top.map((r) => r.score)) : null;
   const meInTop = top.some((r) => r.isMe);
   const count = Math.max(total, me?.total ?? 0, rows.length);
 
@@ -120,8 +121,9 @@ function Leaderboard({ rows, me, loading, total }: { rows: Row[]; me: Standing |
       ) : rows.length === 0 ? (
         <p className="py-6 text-xs text-white/50 font-mono">No scores yet — be the first on the board.</p>
       ) : (
+        {cutoff !== null && <p className="mb-2 text-[10px] font-mono uppercase tracking-widest text-white/50">Above {cutoff}</p>}
         <ol className="space-y-px">
-          {top.map((r) => <LbRow key={r.place} r={r} />)}
+          {top.map((r) => <LbRow key={r.place} r={r} hideScore />)}
         </ol>
       )}
 
@@ -643,6 +645,11 @@ export default function ChristmasGame({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (phaseRef.current === 'saved' && e.code === 'Space') {
+        e.preventDefault();
+        void startRun();
+        return;
+      }
       if (phaseRef.current !== 'playing') return;
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW' ||
           e.code === 'ArrowDown' || e.code === 'KeyS') e.preventDefault();
