@@ -55,7 +55,7 @@ begin
   v_elapsed := extract(epoch from (now() - v_sess.started_at));
 
   if v_reason is null then
-    if v_elapsed > 3600 then
+    if v_elapsed > 3900 then
       v_reason := 'session_expired';
     elsif v_elapsed + 1.0 < (p_ticks::double precision / 60.0) then
       v_reason := 'too_fast_for_real_time';
