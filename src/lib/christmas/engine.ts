@@ -4,9 +4,9 @@
  * requires an ENGINE_VERSION bump so older active sessions cannot be replayed
  * against different physics.
  */
-export const ENGINE_VERSION = 10;
+export const ENGINE_VERSION = 11;
 export const TICK_RATE = 60;
-export const MAX_TICKS = 36000; // server-enforced 10 minute hard cap
+export const MAX_TICKS = 216000; // 60-minute abuse-safety ceiling; levels themselves are unbounded
 export const WORLD_W = 960;
 export const WORLD_H = 360;
 export const GROUND_Y = 300;
@@ -16,8 +16,8 @@ export const SANTA_H = 40;
 export const DUCK_H = 22;
 export const GRAVITY = 0.62;
 export const JUMP_V = 12.6;
-export const MAX_JUMPS = 3000;
-export const MAX_INPUTS = 9000;
+export const MAX_JUMPS = 18000;
+export const MAX_INPUTS = 54000;
 export const BOT_MIN_SAMPLES = 30;
 export const BOT_MAX_STDEV_TICKS = 3.0;
 
@@ -56,9 +56,9 @@ function makeRng(seed: number) {
   };
 }
 export function speedAt(dist: number): number {
-  // Same curve as the original reference build: gentle ramp, hard cap.
-  const s = 6.2 + dist / 5000;
-  return s > 14 ? 14 : s;
+  // A logarithmic ramp keeps the opening forgiving and continues increasing
+  // over long runs without making speed alone render the game impossible.
+  return 6.2 + 1.15 * Math.log1p(Math.max(0, dist) / 4000);
 }
 function windowAbove(height: number, speed: number): number {
   const disc = JUMP_V * JUMP_V - 2 * GRAVITY * height;
@@ -193,9 +193,9 @@ export class Sim {
     const s = speedAt(x0);
     const air = AIR_TICKS * s; // horizontal px covered by one full jump
 
-    // Duck (air) obstacles: a single hazard you cannot jump. Only appear after
-    // a warm-up and never right after another one, so they stay readable.
-    const airChance = x0 > 1500 ? Math.min(0.34, 0.14 + x0 / 60000) : 0;
+    // Flying ornaments become more common as distance grows, but never spawn
+    // back-to-back; this preserves a readable reaction window.
+    const airChance = x0 > 1500 ? Math.min(0.46, 0.12 + 0.055 * Math.log1p(x0 / 5000)) : 0;
     const makeAir = !this.lastWasAir && airChance > 0 && r() < airChance;
     this.lastWasAir = makeAir;
 
@@ -208,9 +208,12 @@ export class Sim {
       end = this.spawnTreeCluster(x0, s);
     }
 
-    // Reference spacing rule: always at least one full jump (+110px) of clear
-    // ground after an obstacle, plus a random extra so rhythm is never fixed.
-    const gap = Math.floor(air * 0.95 + 110 + r() * (air * 0.95 + 160));
+    // Spacing tightens gradually with distance, but retains a generous
+    // guaranteed recovery window after every obstacle.
+    const pressure = Math.log1p(x0 / 7000);
+    const clearFactor = Math.max(0.78, 0.98 - pressure * 0.035);
+    const randomFactor = Math.max(0.48, 0.95 - pressure * 0.045);
+    const gap = Math.floor(air * clearFactor + 110 + r() * (air * randomFactor + 160));
     this.genX = end + gap;
   }
 
@@ -219,8 +222,13 @@ export class Sim {
     const r = this.rng;
     let count = 1;
     const roll = r();
-    if (x0 > 3000 && roll < 0.28) count = 2;
-    if (x0 > 14000 && roll < 0.12) count = 3;
+    const pressure = Math.log1p(x0 / 6000);
+    const twoChance = Math.min(0.58, 0.16 + pressure * 0.105);
+    const threeChance = Math.min(0.27, Math.max(0, pressure - 1.2) * 0.075);
+    const fourChance = Math.min(0.12, Math.max(0, pressure - 2.2) * 0.035);
+    if (roll < fourChance) count = 4;
+    else if (roll < fourChance + threeChance) count = 3;
+    else if (roll < fourChance + threeChance + twoChance) count = 2;
 
     const heights: number[] = [];
     const widths: number[] = [];
