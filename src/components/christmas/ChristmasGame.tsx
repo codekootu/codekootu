@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Loader2, Lock, LogOut, Snowflake, Trophy, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Lock, LogOut, Snowflake, Trophy, Sparkles, Volume2, VolumeX, Music2, Music4 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { MAX_TICKS, MAX_INPUTS, MAX_JUMPS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y, levelForScore, scoreThresholdForLevel, encodeDuckStart, encodeDuckEnd } from '@/lib/christmas/engine';
 import { validateName, validatePhone } from '@/lib/christmas/validation';
@@ -394,6 +394,7 @@ export default function ChristmasGame({
   const [redirectIn, setRedirectIn] = useState<number | null>(null);
   const [socialConfirmed, setSocialConfirmed] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [musicEnabled, setMusicEnabled] = useState(true);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fullscreenStageRef = useRef<HTMLDivElement | null>(null);
@@ -415,6 +416,9 @@ export default function ChristmasGame({
   const stageRef = useRef(0);
   const toastRef = useRef<{ text: string; from: number }>({ text: '', from: -1e9 });
   const pendingSubmitRef = useRef<{ sessionId: string; endTick: number; jumps: number[] } | null>(null);
+  const musicContextRef = useRef<AudioContext | null>(null);
+  const musicTimerRef = useRef<number | null>(null);
+  const musicStepRef = useRef(0);
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -644,6 +648,7 @@ export default function ChristmasGame({
     if (phaseRef.current !== 'playing' || !sim || duckRef.current ||
         jumpsRef.current.length > MAX_INPUTS - 2) return;
     duckRef.current = true;
+    playDuckSound();
   }
 
   function endDuck() {
@@ -713,6 +718,7 @@ export default function ChristmasGame({
       setFullscreenFallback(true);
     }
     if (startLockRef.current) return;
+    startBgm();
     startLockRef.current = true;
     setErrorMsg(null);
     setResult(null);
