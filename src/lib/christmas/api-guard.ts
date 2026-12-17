@@ -72,11 +72,10 @@ export async function readJson(req: Request, maxBytes = 64 * 1024): Promise<unkn
 }
 
 /**
- * A flagged identity is denied access to the game and game APIs until an admin
- * explicitly changes review_status to 'reviewed'. The profile submission route
- * can still create the initial flag because profiles without a review row pass.
+ * Only an explicitly rejected identity is denied access. Pending and high-priority
+ * records remain playable while an admin reviews them.
  */
-export async function isIdentityReviewBlocked(
+export async function isIdentityRejected(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
 ): Promise<boolean> {
@@ -92,7 +91,7 @@ export async function isIdentityReviewBlocked(
     return false;
   }
 
-  return data?.review_status === 'pending' || data?.review_status === 'high_priority';
+  return data?.review_status === 'rejected';
 }
 
 /** Verified user (JWT validated by Supabase Auth, not just read from the cookie). */
@@ -106,7 +105,7 @@ export async function requireUser() {
     return { supabase, user: null as null, identityReviewBlocked: false };
   }
 
-  if (await isIdentityReviewBlocked(supabase, user.id)) {
+  if (await isIdentityRejected(supabase, user.id)) {
     return { supabase, user: null as null, identityReviewBlocked: true };
   }
 
