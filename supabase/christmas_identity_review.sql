@@ -6,7 +6,7 @@ alter table public.game_profiles
   add column if not exists google_name text,
   add column if not exists name_mismatch boolean not null default false,
   add column if not exists review_status text not null default 'clear'
-    check (review_status in ('clear', 'pending', 'high_priority', 'reviewed')),
+    check (review_status in ('clear', 'pending', 'high_priority', 'reviewed', 'rejected')),
   add column if not exists review_reason text,
   add column if not exists reviewed_at timestamptz;
 
@@ -69,6 +69,12 @@ create index if not exists game_profiles_review_queue_idx
 -- UPDATE public.game_profiles
 -- SET review_status = 'high_priority',
 --     review_reason = 'Suspicious identity details — admin verification requested'
+-- WHERE lower(email) = lower('player@example.com');
+
+-- Reject an account after admin verification (blocks this account from the game):
+-- UPDATE public.game_profiles
+-- SET review_status = 'rejected', reviewed_at = now(),
+--     review_reason = 'Identity rejected by admin'
 -- WHERE lower(email) = lower('player@example.com');
 
 -- Mark an account reviewed without affecting scores:
