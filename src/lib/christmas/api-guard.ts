@@ -80,10 +80,10 @@ export async function requireUser() {
   } = await supabase.auth.getUser();
   if (error || !user || !user.email || isBlockedChristmasEmail(user.email) || !canAccessChristmasGame(user)) return { supabase, user: null as null };
   const metadata = user.user_metadata ?? {};
-  const googleName = typeof metadata.full_name === 'string'
-    ? metadata.full_name
-    : typeof metadata.name === 'string'
-      ? metadata.name
-      : null;
+  const isGoogleAccount = user.app_metadata?.provider === 'google'
+    || (Array.isArray(user.app_metadata?.providers) && user.app_metadata.providers.includes('google'));
+  const googleName = isGoogleAccount
+    ? (typeof metadata.full_name === 'string' ? metadata.full_name : typeof metadata.name === 'string' ? metadata.name : null)
+    : null;
   return { supabase, user: { id: user.id, email: user.email.toLowerCase(), googleName } };
 }
