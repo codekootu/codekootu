@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Loader2, Lock, LogOut, Snowflake, Trophy, Sparkles, Volume2, VolumeX, Music2, Music4 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { MAX_TICKS, MAX_INPUTS, MAX_JUMPS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y, levelForScore, scoreThresholdForLevel, encodeDuckStart, encodeDuckEnd } from '@/lib/christmas/engine';
+import { ENGINE_VERSION, MAX_TICKS, MAX_INPUTS, MAX_JUMPS, Sim, TICK_RATE, WORLD_H, WORLD_W, GROUND_Y, levelForScore, scoreThresholdForLevel, encodeDuckStart, encodeDuckEnd } from '@/lib/christmas/engine';
 import { validateName, validatePhone } from '@/lib/christmas/validation';
 import { drawBackdrop, drawSanta, drawTree, makeFlakes, themeAt, type Flake } from './sprites';
 
@@ -744,6 +744,15 @@ export default function ChristmasGame({
         setPhase('error');
         return;
       }
+      // The server verifies every run by replaying it on ITS copy of the engine. If this
+      // browser is running older game code (cached tab / mid-deploy), a whole run would
+      // play out and then fail verification - so refuse to start one instead.
+      if (data.engineVersion !== ENGINE_VERSION) {
+        setErrorMsg('The game was just updated. Please refresh the page (Ctrl+Shift+R, or pull down on mobile) and play again.');
+        phaseRef.current = 'error';
+        setPhase('error');
+        return;
+      }
       sessionIdRef.current = data.sessionId;
       simRef.current = new Sim(data.seed);
       jumpsRef.current = [];
@@ -794,7 +803,9 @@ export default function ChristmasGame({
       }
       pendingSubmitRef.current = null;
       setErrorMsg(
-        data.error === 'run_rejected'
+        data.reason === 'engine_version_mismatch'
+          ? 'The game was updated while you were playing, so this run could not be saved. Refresh the page (Ctrl+Shift+R) and play again.'
+          : data.error === 'run_rejected'
           ? 'This run could not be verified, so it was not saved. Play again to post a score.'
           : data.error === 'session_not_active'
             ? 'This run was already submitted or has expired.'

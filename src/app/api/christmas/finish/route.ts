@@ -5,7 +5,7 @@ import {
   BOT_MAX_STDEV_TICKS,
   BOT_MIN_SAMPLES,
   ENGINE_VERSION,
-  MAX_JUMPS,
+  MAX_INPUTS,
   MAX_TICKS,
   replayRun,
 } from '@/lib/christmas/engine';
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
   if (typeof endTick !== 'number' || !Number.isInteger(endTick) || endTick < 1 || endTick > MAX_TICKS) {
     return json({ error: 'bad_request' }, 400);
   }
-  if (!Array.isArray(jumps) || jumps.length > MAX_JUMPS || !jumps.every((j) => typeof j === 'number')) {
+  if (!Array.isArray(jumps) || jumps.length > MAX_INPUTS || !jumps.every((j) => typeof j === 'number')) {
     return json({ error: 'bad_request' }, 400);
   }
 
@@ -107,8 +107,12 @@ export async function POST(req: NextRequest) {
 
   const row = Array.isArray(data) ? data[0] : data;
   if (!row?.o_saved) {
-    // Generic message to the client; the precise reason is stored on the session row.
-    return json({ ok: false, error: 'run_rejected' }, 422);
+    // Always log the precise reason server-side (it is also stored on the session row).
+    const why = rejectReason ?? row?.o_reason ?? 'unknown';
+    console.warn('[christmas] run rejected:', why, { sessionId, endTick, ticks, score, inputs: jumps.length });
+    // The client only gets a reason for harmless operational cases; anti-cheat reasons stay generic.
+    const safe = why === 'engine_version_mismatch' ? why : undefined;
+    return json({ ok: false, error: 'run_rejected', ...(safe ? { reason: safe } : {}) }, 422);
   }
 
   const { data: standing } = await supabase.rpc('christmas_my_standing');

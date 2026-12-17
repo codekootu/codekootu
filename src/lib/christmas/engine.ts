@@ -4,7 +4,7 @@
  * requires an ENGINE_VERSION bump so older active sessions cannot be replayed
  * against different physics.
  */
-export const ENGINE_VERSION = 12;
+export const ENGINE_VERSION = 13;
 export const TICK_RATE = 60;
 export const MAX_TICKS = TICK_RATE * 60 * 60 * 24; // 24 h safety bound; a run ends only on a crash
 export const WORLD_W = 960;
@@ -27,6 +27,8 @@ export interface Obstacle {
   h: number;
   kind: number;
   type: 'ground' | 'air';
+  /** Score awarded when this obstacle is cleared (only the first part of a pattern carries points). */
+  pts?: number;
 }
 export type Tree = Obstacle;
 
@@ -45,41 +47,85 @@ export function scoreThresholdForLevel(level: number): number {
   if (level <= LEVEL_AT.length) return LEVEL_AT[Math.max(0, level - 1)];
   return LEVEL_AT[LEVEL_AT.length - 1] + (level - LEVEL_AT.length) * 1800;
 }
-function makeRng(seed: number) {
-  let a = seed >>> 0;
-  return function next(): number {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/**
+ * DIFFICULTY SCHEDULE  (everything is keyed to SCORE, so it matches what players see)
+ *
+ * Only + - * / and Math.sqrt are used (no exp/pow/log): those are exactly rounded
+ * everywhere, so the browser and the server replay stay bit-identical for 24 h.
+ *
+ *   score      speed (px/tick)   what it should feel like
+ *   0-1k       6 -> 13           gentle opening
+ *   1k-8k      13 -> 28          a steady, noticeable climb
+ *   8k-13k     28 -> 35          really tough: big clusters, tall trees, little breathing room
+ *   13k-20k    35 -> 41.5        extremely hard: timing windows shrink toward ~65ms
+ *   20k+       -> 43.5 (flat)    very quick, still humanly doable, and the same forever
+ *
+ * Never raise the top speed to 46 or above: a 26px tree and the 20px hitbox could then
+ * be skipped between two ticks.
+ */
+type Knots = readonly (readonly [number, number])[];
+function lerpTable(x: number, t: Knots): number {
+  if (x <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) {
+    if (x < t[i][0]) {
+      const x0 = t[i - 1][0], y0 = t[i - 1][1], x1 = t[i][0], y1 = t[i][1];
+      return y0 + (y1 - y0) * ((x - x0) / (x1 - x0));
+    }
+  }
+  return t[t.length - 1][1];
 }
-/** Level expected at a given distance (score grows by about 1 per 50px). */
-function levelAtDist(dist: number): number {
-  return levelForScore(dist / 50);
+export const SPEED_BY_SCORE: Knots = [
+  [0, 6.2], [300, 9.5], [1000, 13], [2000, 15.5], [3000, 17.8], [4000, 20], [5000, 22],
+  [6000, 24], [7000, 26], [8000, 28], [10000, 31], [12000, 33.5], [13000, 35],
+  [15000, 37.2], [17500, 39.6], [20000, 41.5], [25000, 43], [30000, 43.5],
+];
+/** 0 = reference-easy patterns, 1 = the hardest patterns the game ever produces. */
+export const DIFFICULTY_BY_SCORE: Knots = [
+  [0, 0], [1000, 0], [3000, 0.1], [5000, 0.22], [8000, 0.45], [10000, 0.58],
+  [13000, 0.78], [15000, 0.88], [20000, 1],
+];
+export function speedForScore(score: number): number { return lerpTable(score, SPEED_BY_SCORE); }
+export function difficultyForScore(score: number): number { return lerpTable(score, DIFFICULTY_BY_SCORE); }
+/** Points per cleared pattern: 10 at the start, rising slowly to 20 by score 21,000. */
+export const POINTS_BONUS_MAX = 10;
+export function pointsForScore(score: number): number {
+  return 10 + Math.floor(POINTS_BONUS_MAX * lerpTable(score, [[0, 0], [1000, 0], [21000, 1]]));
 }
-/** 0 at level 1, rising with every level and approaching (never passing) 1. */
-export function difficultyAt(dist: number): number {
-  return 1 - Math.exp(-(levelAtDist(dist) - 1) / 25);
+
+/*
+ * JUMP PHYSICS (exact). The sim integrates in discrete ticks (hgt += vy, THEN vy -= g)
+ * so hgt(n) = JUMP_V*n - G*n(n-1)/2: the continuous parabola with launch speed
+ * JUMP_V + G/2. Using plain JUMP_V under-estimates the apex by ~6px and the airtime
+ * by ~1 tick, which is enough to make "guaranteed" gaps unfair.
+ */
+const JUMP_EFF = JUMP_V + GRAVITY / 2;
+const AIR_TICKS = (2 * JUMP_EFF) / GRAVITY; // ticks from take-off to landing
+/** Ticks spent below height h on ONE side of a jump (rise to h, or fall from h). */
+function ticksBelow(h: number): number {
+  const disc = JUMP_EFF * JUMP_EFF - 2 * GRAVITY * h;
+  const above = disc <= 0 ? 0 : (2 * Math.sqrt(disc)) / GRAVITY;
+  return (AIR_TICKS - above) / 2;
 }
-export function speedAt(dist: number): number {
-  // Original opening ramp up to 14, then every level adds a little more.
-  // The ceiling keeps the game humanly playable however long the run lasts.
-  return Math.min(14, 6.2 + dist / 5000) + 8 * difficultyAt(dist);
-}
-/** Past this score the run turns brutal. */
-export const BRUTAL_SCORE = 13000;
-/** 0 below BRUTAL_SCORE, then 0.5 at once, reaching 1 at 20,000. */
-function brutalAt(score: number): number {
-  return score < BRUTAL_SCORE ? 0 : Math.min(1, 0.5 + (score - BRUTAL_SCORE) / 14000);
-}
-function windowAbove(height: number, speed: number): number {
-  const disc = JUMP_V * JUMP_V - 2 * GRAVITY * height;
-  if (disc <= 0) return 0;
-  return (2 * Math.sqrt(disc) / GRAVITY) * speed;
-}
-const AIR_TICKS = (2 * JUMP_V) / GRAVITY;
+
+/*
+ * FAIRNESS RULES - these never loosen, which is what keeps a brutal run skill-based:
+ *  1. Every cluster is clearable in ONE jump with >= SLACK_TICKS of valid take-off timing.
+ *  2. Every gap is >= the UNCONDITIONAL bound (gapNeeded): even if the player jumps at the
+ *     very last valid tick on obstacle A, obstacle B is still fully beatable. (The screen
+ *     only shows ~790px ahead, so at a jump decision the next obstacle is usually
+ *     off-screen: a gap that only works for "early" jumps would be blind luck.)
+ *  3. Difficulty comes from speed, cluster size/height, duck frequency and shrinking
+ *     breathing room - never from hidden traps.
+ */
+const SLACK_TICKS = 4; // ~67ms
+const GAP_MARGIN_TICKS = 1.5;
+const GAP_EXTRA_TICKS = 14; // random extra clear ground at max difficulty
+const TALL_EXTRA = 40; // tallest trees drift from 34..82 up to 74..122 (apex is ~134)
+const CLUSTER_MAX = 10;
+/** Score at which clusters of 2,3,...,CLUSTER_MAX trees unlock. */
+const CLUSTER_GATE_S = [300, 1400, 3500, 6000, 8500, 11000, 14000, 17000, 20000];
+/** Share of tree patterns that are "full" (pushed to the one-jump limit) at difficulty 1. */
+const FULL_CLUSTER_SHARE = 0.6;
 
 /**
  * Input encoding stored in the existing integer[] audit column:
@@ -110,21 +156,34 @@ export class Sim {
   obstacles: Obstacle[] = [];
   // Alias retained for existing render integrations.
   get trees() { return this.obstacles; }
-  private rng: () => number;
+  /** Points banked from cleared obstacles (see Obstacle.pts). */
+  points = 0;
+  /** mulberry32 - integer-only PRNG state, identical everywhere. */
+  private rngState = 0;
+  private rand(): number {
+    this.rngState = (this.rngState + 0x6d2b79f5) >>> 0;
+    let t = this.rngState;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
   private genX = 720;
   private lastWasAir = false;
+  private genPoints = 0; // points of everything generated so far (mirror of Sim.points)
+  private spawned = 0;
+  private tail: Tail = { air: false, late: 0, span: 0 };
   nextIdx = 0;
   constructor(seed: number) {
     this.seed = seed >>> 0;
-    this.rng = makeRng(this.seed);
+    this.rngState = this.seed;
     this.ensureObstacles();
   }
-  get score(): number { return this.cleared * 10 + Math.floor(this.dist / 100); }
+  get score(): number { return this.points + Math.floor(this.dist / 100); }
   get level(): number { return levelForScore(this.score); }
   get speed(): number {
-    // No gusts / no per-tick modifiers: every gap is computed from this exact
-    // speed, so spacing stays fair for the whole run.
-    return speedAt(this.dist);
+    // Pure function of the current score: no gusts, no per-tick modifiers, so every
+    // gap the generator computed from this same curve stays fair for the whole run.
+    return speedForScore(this.score);
   }
   step(jumpPressed: boolean, duckHeld = false): boolean {
     if (this.dead) return false;
@@ -184,6 +243,7 @@ export class Sim {
       const o = this.obstacles[this.nextIdx];
       if (o.x + o.w < this.dist + SANTA_X) {
         this.cleared++;
+        this.points += o.pts ?? 10;
         this.nextIdx++;
       } else break;
     }
@@ -201,102 +261,163 @@ export class Sim {
     const horizon = this.dist + WORLD_W + 600;
     while (this.genX < horizon) this.spawn();
   }
+  /**
+   * Build the next pattern. `genX` is the END of the previous pattern; the new pattern
+   * is placed after a gap computed from the real shapes on both sides of it, so the
+   * spacing is exact, never a guess.
+   */
   private spawn() {
-    const r = this.rng;
-    const x0 = this.genX;
-    const s = speedAt(x0);
-    const air = AIR_TICKS * s; // horizontal px covered by one full jump
+    const r = () => this.rand();
+    const base = this.genX;
+    // The score Santa will have when his front edge reaches this spot: an exact mirror
+    // of Sim.score, so the schedule is keyed to what the player actually sees.
+    const S = this.genPoints + Math.floor(Math.max(0, base - SANTA_X - SANTA_W) / 100);
+    const s = speedForScore(S);
+    const p = difficultyForScore(S);
 
-    // Score the player will have on reaching this spot.
-    const brutal = brutalAt(this.obstacles.length * 10 + x0 / 100);
-
-    // Duck (air) obstacles: a single hazard you cannot jump. Only appear after
-    // a warm-up and never right after another one, so they stay readable.
-    const airChance = x0 > 1500 ? Math.min(0.34, 0.14 + x0 / 60000) + 0.12 * difficultyAt(x0) : 0;
+    // Duck (air) obstacles: one hazard you cannot jump. They appear after a warm-up, get
+    // likelier with difficulty, and never come back to back so each one stays readable.
+    const airChance = base > 1500 ? 0.14 + 0.24 * p : 0;
     const makeAir = !this.lastWasAir && airChance > 0 && r() < airChance;
     this.lastWasAir = makeAir;
 
-    let end: number;
+    // ---- roll the pattern's shape (relative offsets) ----
+    const parts: { dx: number; w: number; h: number; kind: number; type: 'ground' | 'air' }[] = [];
+    let topH: number; // tallest ground part, or -1 for a duck obstacle
+    let late = 0;
     if (makeAir) {
       const w = 54 + Math.floor(r() * 24);
-      this.obstacles.push({ x: x0, w, h: 18, kind: Math.floor(r() * 4), type: 'air' });
-      end = x0 + w;
-    } else if (brutal > 0 && r() < 0.7 * brutal) {
-      end = this.spawnPrecisionCluster(x0, s, brutal);
+      parts.push({ dx: 0, w, h: 18, kind: Math.floor(r() * 4), type: 'air' });
+      topH = -1;
     } else {
-      end = this.spawnTreeCluster(x0, s);
+      topH = this.rollCluster(parts, S, s, p);
+      // latest valid take-off: Santa must already be high enough when his front edge reaches each tree
+      late = Infinity;
+      for (const q of parts) late = Math.min(late, q.dx / s - ticksBelow(q.h));
     }
+    const span = parts[parts.length - 1].dx + parts[parts.length - 1].w;
 
-    // Reference spacing rule: always at least one full jump (+110px) of clear
-    // ground after an obstacle, plus a random extra so rhythm is never fixed.
-    // Both the minimum and the random extra shrink as levels go up.
-    const k = difficultyAt(x0);
-    const gap = Math.floor(air * 0.95 + 110 - 50 * k + r() * (air * 0.95 + 160) * (1 - 0.6 * k) * (1 - 0.5 * brutal));
-    this.genX = end + gap;
+    // ---- spacing ----
+    // Easy end: the reference rule (one full jump + 110px of clear ground, plus a random
+    // extra up to about one more jump). Hard end: the minimum eases down to the exact
+    // unconditional bound and the random extra shrinks to a few ticks, so obstacles
+    // arrive almost back to back - but never closer than fairness allows.
+    const air = AIR_TICKS * s;
+    let gap = 0;
+    if (this.spawned > 0) {
+      const need = gapNeeded(this.tail, topH, s);
+      let minPx = (1 - p) * (air * 0.95 + 110) + p * need;
+      if (minPx < need) minPx = need;
+      const extraPx = (1 - p) * (air * 0.95 + 160) + p * (GAP_EXTRA_TICKS * s);
+      gap = Math.floor(minPx + r() * extraPx);
+    }
+    const x0 = base + gap;
+    const pts = pointsForScore(S);
+    let end = x0;
+    for (let i = 0; i < parts.length; i++) {
+      const q = parts[i];
+      this.obstacles.push({ x: x0 + q.dx, w: q.w, h: q.h, kind: q.kind, type: q.type, pts: i === 0 ? pts : 0 });
+      end = x0 + q.dx + q.w;
+    }
+    this.genPoints += pts;
+    this.genX = end;
+    this.tail = { air: makeAir, late, span };
+    this.spawned++;
   }
 
   /**
-   * A wide, tall cluster sized from the jump physics so that the take-off
-   * window is only 9 ticks (0.15 s), shrinking to 6 ticks (0.10 s).
+   * Reference cluster logic, scaled up with difficulty: 1..N trees, shrunk until ONE jump
+   * (with SLACK_TICKS of timing margin) can clear the whole cluster. Returns the tallest
+   * tree's height.
    */
-  private spawnPrecisionCluster(x0: number, s: number, brutal: number): number {
-    const r = this.rng;
-    const hMax = 76 + Math.floor(r() * 11); // 76..86
-    const windowTicks = 12 - 6 * brutal;
-    const span = Math.floor(windowAbove(hMax, s) - windowTicks * s) - (SANTA_W - 6);
-    const count = span > 200 ? 4 : 3;
-    const w = Math.min(42, Math.floor(span / count));
-    const gap = Math.floor((span - w * count) / (count - 1));
-    const tall = Math.floor(r() * count);
-    for (let i = 0; i < count; i++) {
-      this.obstacles.push({
-        x: x0 + i * (w + gap), w, h: i === tall ? hMax : hMax - 6,
-        kind: Math.floor(r() * 4), type: 'ground',
-      });
-    }
-    return x0 + count * w + (count - 1) * gap;
-  }
+  private rollCluster(
+    parts: { dx: number; w: number; h: number; kind: number; type: 'ground' | 'air' }[],
+    S: number, s: number, p: number,
+  ): number {
+    const r = () => this.rand();
 
-  /** Reference cluster logic: 1-3 trees, shrunk until ONE jump can clear it. */
-  private spawnTreeCluster(x0: number, s: number): number {
-    const r = this.rng;
-    let count = 1;
+    // Largest cluster unlocked at this score.
+    let maxK = 1;
+    for (let k = 2; k <= CLUSTER_MAX; k++) if (S >= CLUSTER_GATE_S[k - 2]) maxK = k;
+
+    // Start: the reference odds (28% pairs, 12% triples). Each extra tree is `ratio` as
+    // likely as the one before; ratio climbs toward 0.95 so late clusters run long.
+    const pMulti = 0.28 + 0.62 * p;
+    const ratio = 0.12 / 0.28 + 0.52 * p;
     const roll = r();
-    if (x0 > 3000 && roll < 0.28 + 0.3 * difficultyAt(x0)) count = 2;
-    if (x0 > 14000 && roll < 0.12 + 0.18 * difficultyAt(x0)) count = 3;
+    let count = 1;
+    let thr = pMulti;
+    for (let k = 2; k <= maxK; k++) {
+      if (roll < thr) count = k;
+      thr *= ratio;
+    }
+    // "Full" clusters: ask for the biggest cluster unlocked, then let the fit loop below
+    // cut it back to the very limit of what one jump can clear. Those leave only
+    // ~SLACK_TICKS of timing room and make up a growing share of the late game.
+    const p3 = p * p * p;
+    if (maxK > 1 && r() < FULL_CLUSTER_SHARE * p3) count = maxK;
 
+    // Trees get taller: 34..82 at the start, drifting to 74..122.
+    const extraH = Math.floor(p * TALL_EXTRA);
+    const loH = 34 + extraH;
     const heights: number[] = [];
     const widths: number[] = [];
     const gaps: number[] = [];
     for (let i = 0; i < count; i++) {
-      heights.push(34 + Math.floor(r() * 49)); // 34..82
+      heights.push(loH + Math.floor(r() * 49));
       widths.push(26 + Math.floor(r() * 17)); // 26..42
       gaps.push(16 + Math.floor(r() * 18)); // 16..33 inside cluster
     }
 
-    // A cluster must always be beatable with a single jump.
-    for (;;) {
-      let hMax = 0;
-      let span = 0;
-      for (let i = 0; i < count; i++) {
-        if (heights[i] > hMax) hMax = heights[i];
-        span += widths[i] + (i > 0 ? gaps[i] : 0);
+    // EXACT take-off window (ticks) for the first n trees: Santa must already be above each
+    // tree when his front edge reaches it, and stay above it until his rear edge has passed.
+    const windowTicks = (n: number): number => {
+      let x = 0;
+      let latest = Infinity;
+      let earliest = -Infinity;
+      for (let i = 0; i < n; i++) {
+        if (i > 0) x += gaps[i];
+        const tb = ticksBelow(heights[i]);
+        latest = Math.min(latest, x / s - tb);
+        earliest = Math.max(earliest, (x + widths[i] + SANTA_W) / s + tb - AIR_TICKS);
+        x += widths[i];
       }
-      const win = windowAbove(hMax, s);
-      if (count === 1 || span + SANTA_W + 3 * s <= win) break;
-      count--;
-    }
+      return latest - earliest;
+    };
+    // Drop trees from the back until one jump fits; if even one tree is too tight
+    // (very tall at very high speed), lower that tree.
+    while (count > 1 && windowTicks(count) < SLACK_TICKS) count--;
+    while (heights[0] > 34 && windowTicks(1) < SLACK_TICKS) heights[0]--;
 
-    let x = x0;
+    let dx = 0;
+    let top = 0;
     for (let i = 0; i < count; i++) {
-      if (i > 0) x += gaps[i];
-      this.obstacles.push({
-        x, w: widths[i], h: heights[i], kind: Math.floor(r() * 4), type: 'ground',
-      });
-      x += widths[i];
+      if (i > 0) dx += gaps[i];
+      parts.push({ dx, w: widths[i], h: heights[i], kind: Math.floor(r() * 4), type: 'ground' });
+      if (heights[i] > top) top = heights[i];
+      dx += widths[i];
     }
-    return x;
+    return top;
   }
+}
+
+/** What the previous pattern leaves behind, as far as spacing is concerned. */
+interface Tail {
+  air: boolean; // duck obstacle (Santa stays on the ground)
+  late: number; // ground pattern: latest valid take-off, in ticks relative to the front edge reaching its first tree
+  span: number; // px from the first part's left edge to the last part's right edge
+}
+
+/**
+ * Smallest clear ground (px) after `prev` such that, whatever valid timing the player
+ * used on `prev`, `next` still has >= SLACK_TICKS of valid timing left.
+ */
+function gapNeeded(prev: Tail, nextTop: number, s: number): number {
+  // ticks of preparation the next pattern needs before its first edge arrives
+  const prep = nextTop < 0 ? 3 : 1 + SLACK_TICKS + ticksBelow(nextTop);
+  if (prev.air) return (prep + GAP_MARGIN_TICKS) * s + SANTA_W; // release the duck once the rear clears
+  // latest landing = latest take-off + one full jump
+  return (prev.late + AIR_TICKS + prep + GAP_MARGIN_TICKS) * s - prev.span;
 }
 
 export function stdev(xs: number[]): number {
