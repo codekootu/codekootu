@@ -14,6 +14,7 @@ import { CurrentProjectWidget } from '@/components/team/CurrentProjectWidget';
 import { GlobalCommandMenu } from '@/components/team/GlobalCommandMenu';
 import { NotificationHub } from '@/components/team/NotificationHub';
 import { WingProgressTracker } from '@/components/team/WingProgressTracker';
+import PasskeyOnboardingPrompt from '@/components/auth/PasskeyOnboardingPrompt';
 
 export default function TeamDashboard() {
   const supabase = createClient();
@@ -203,6 +204,8 @@ export default function TeamDashboard() {
 
         </div>
       </main>
+
+      <PasskeyOnboardingPrompt />
 
       {/* Mobile Bottom Nav */}
       <div className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-[#0a0e12] border-t border-[#dfe7e0]/10 flex items-center justify-around z-50">
