@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
   const blocked = assertSameOrigin(req);
   if (blocked) return blocked;
 
-  const { supabase, user } = await requireUser();
+  const { user } = await requireUser();
   if (!user) return json({ error: 'unauthorized' }, 401);
 
   const body = (await readJson(req)) as { displayName?: unknown; phone?: unknown } | null;
