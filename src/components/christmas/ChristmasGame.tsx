@@ -874,12 +874,10 @@ export default function ChristmasGame({
   }
 
   function toggleMusic() {
-    setMusicEnabled((enabled) => {
-      const next = !enabled;
-      if (next) window.setTimeout(() => startBgm(), 0);
-      else stopBgm();
-      return next;
-    });
+    const next = !musicEnabled;
+    setMusicEnabled(next);
+    if (next) window.setTimeout(() => startBgm(), 0);
+    else stopBgm();
   }
 
   function playDuckSound() {
@@ -1022,7 +1020,7 @@ export default function ChristmasGame({
                 <div className="mb-2 flex items-center justify-between gap-2 text-[9px] font-mono uppercase tracking-wider"><span className="text-white/55">LEVEL {String(currentLevel).padStart(2, '0')} PROGRESS</span><span className="text-[#FF2A3C]">{Math.round(levelProgress)}% <span className="text-white/45">TO LEVEL {String(currentLevel + 1).padStart(2, '0')}</span></span></div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-[#303036]"><div className="h-full rounded-full bg-gradient-to-r from-[#B91C32] to-[#FF2A3C] shadow-[0_0_12px_rgba(255,42,60,.65)] transition-[width] duration-150" style={{ width: `${levelProgress}%` }} /></div>
               </div>
-              <div className="sm:hidden mb-2 flex justify-end gap-2">
+              <div className="mb-2 flex justify-end gap-2">
                 <button type="button" onClick={() => setSoundEnabled(v => !v)} aria-pressed={soundEnabled} className="inline-flex items-center gap-2 rounded-lg border border-[#27272a] bg-[#111114] px-3 py-2 text-[9px] font-mono font-bold tracking-[0.16em] text-white/80">{soundEnabled ? <Volume2 className="h-3.5 w-3.5 text-[#FF2A3C]" /> : <VolumeX className="h-3.5 w-3.5 text-white/45" />}SFX {soundEnabled ? 'ON' : 'OFF'}</button>
                 <button type="button" onClick={toggleMusic} aria-pressed={musicEnabled} className="inline-flex items-center gap-2 rounded-lg border border-[#27272a] bg-[#111114] px-3 py-2 text-[9px] font-mono font-bold tracking-[0.16em] text-white/80">{musicEnabled ? <Music2 className="h-3.5 w-3.5 text-[#FF2A3C]" /> : <Music4 className="h-3.5 w-3.5 text-white/45" />}MUSIC {musicEnabled ? 'ON' : 'OFF'}</button>
               </div>
