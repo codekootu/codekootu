@@ -301,6 +301,11 @@ export default function TeamWorkbenchLoginPage() {
               </button>
             </form>
 
+            <div className="rounded-xl border border-[#e0231c]/25 bg-[#e0231c]/[0.07] p-3 space-y-2">
+              <p className="text-xs font-semibold text-white">New to passkeys? Set one up before using passkey sign-in.</p>
+              <p className="text-[11px] leading-relaxed text-[#aab4ad]">First sign in below with your Workbench username and password. After login, a setup window will guide you through adding Face ID, Touch ID, fingerprint, Windows Hello, your device PIN, or a compatible password-manager passkey. The Add passkey action will remain available in Security & Passkeys.</p>
+            </div>
+
             <PasskeySignInButton destination="/team/dashboard" tone="team" />
 
             <div className="pt-2 border-t border-[#dfe7e0]/5 text-center">
