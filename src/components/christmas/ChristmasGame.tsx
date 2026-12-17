@@ -299,6 +299,7 @@ function ProfileForm({
   const [name, setName] = useState(initial?.displayName ?? '');
   const [phone, setPhone] = useState(initial?.phone ?? '');
   const [errs, setErrs] = useState<{ name?: string; phone?: string; form?: string }>({});
+  const [rulesConfirmed, setRulesConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
@@ -338,7 +339,14 @@ function ProfileForm({
     <Frame className="p-7 sm:p-9 max-w-md w-full mx-auto">
       <div className="text-[#EF4444] text-[10px] font-bold tracking-[0.3em] uppercase mb-3">Player card</div>
       <h2 className="text-2xl font-bold tracking-tight mb-2">Who&apos;s jumping?</h2>
-      <p className="text-xs text-white/60 leading-relaxed mb-6">Your name appears on the leaderboard. Your email and phone stay private.</p>
+      <p className="text-xs text-white/60 leading-relaxed mb-5">Use your real name and a valid mobile number. Your name appears on the leaderboard; your email and phone stay private.</p>
+
+      <div className="mb-5 border border-[#EF4444]/50 bg-[#DC2626]/10 p-4">
+        <p className="text-[10px] font-bold tracking-[0.2em] uppercase text-[#fca5a5] mb-2">Important · Player identity rules</p>
+        <p className="text-[11px] leading-relaxed text-white/80">
+          Fake names, nicknames, inappropriate usernames or misleading identities are not allowed. Accounts found using false details may be banned or deleted. <strong className="text-white">Any scores from such accounts will be disqualified and will NOT count towards leaderboard rankings or prizes — even if the score is a high score.</strong> Entries may be reviewed by the CodeKootu team.
+        </p>
+      </div>
 
       {errs.form && <div role="alert" className="mb-4 border border-[#EF4444]/50 bg-[#DC2626]/10 text-[#fca5a5] text-xs font-mono p-3">{errs.form}</div>}
 
@@ -359,8 +367,12 @@ function ProfileForm({
           <input id="pf-phone" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={24} autoComplete="tel" placeholder="+91 98765 43210" className={inputCls} aria-invalid={!!errs.phone} />
           {errs.phone && <p className="mt-1.5 text-[11px] text-[#fca5a5] font-mono">{errs.phone}</p>}
         </div>
+        <label htmlFor="pf-rules" className="flex cursor-pointer items-start gap-3 border border-white/20 bg-white/[.04] p-3 text-[11px] leading-relaxed text-white/75">
+          <input id="pf-rules" type="checkbox" required checked={rulesConfirmed} onChange={(e) => setRulesConfirmed(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#DC2626]" />
+          <span>I confirm that my name and mobile number are genuine, and I understand that fake or misleading details can result in account removal and score disqualification.</span>
+        </label>
         <div className="flex gap-3">
-          <button type="submit" disabled={busy} className={`${btnPrimary} flex-1`}>
+          <button type="submit" disabled={busy || !rulesConfirmed} className={`${btnPrimary} flex-1`}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Save & continue <ArrowRight className="h-4 w-4" /></>}
           </button>
           {onCancel && <button type="button" onClick={onCancel} className={btnGhost}>Cancel</button>}
