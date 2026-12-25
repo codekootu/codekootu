@@ -4,7 +4,7 @@
 
 - `/christmas-game` is the public landing page and displays only the first three rows returned by the production leaderboard RPC.
 - `/christmas-game/leaderboard` is public and paginates the same RPC results.
-- `/api/christmas/leaderboard` is read-only. It invokes `public.christmas_leaderboard(integer, integer)` through the server-only Supabase service-role client and returns only place, display name, score, and timestamp.
+- `/api/christmas/leaderboard` is read-only. It invokes `public.christmas_leaderboard(integer, integer)` through the server-only Supabase service-role client and returns public rank, display name, score, and timestamp fields; for an authenticated member it may also include that member's own best score and standing. Responses are private and non-cacheable.
 - The public route does not query or expose profile email, phone, review reasons, session IDs, or private game-session data.
 
 ## Ranking integrity
