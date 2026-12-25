@@ -28,7 +28,7 @@ export default async function ChristmasGamePage() {
       return <ChristmasHallOfFame winners={[]} unavailable />;
     }
 
-    // One best verified score per player; equal scores go to the earliest achievement.
+    // One best verified score per player; ties go to the earliest achievement.
     const bestByPlayer = new Map<string, { name: string; score: number }>();
     for (const row of data ?? []) {
       if (!bestByPlayer.has(row.user_id)) {
