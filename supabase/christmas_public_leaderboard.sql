@@ -1,0 +1,1 @@
+-- Server-side public leaderboard reads use the service role only.\n-- Ranking and eligibility remain inside christmas_leaderboard(integer, integer).\n-- No table grants or write permissions are changed.\ngrant execute on function public.christmas_leaderboard(integer, integer) to service_role;\n
