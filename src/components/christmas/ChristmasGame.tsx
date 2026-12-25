@@ -166,7 +166,7 @@ function Leaderboard({ rows, me, loading, total }: { rows: Row[]; me: Standing |
 
 /* ----------------------------------------------------------------- Sign-in */
 
-function AuthGate() {
+function AuthGate({ redirectTo = '/christmas-game' }: { redirectTo?: string }) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -176,7 +176,7 @@ function AuthGate() {
   const [err, setErr] = useState<string | null>(null);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const next = '/christmas-game';
+  const next = redirectTo;
 
   async function google() {
     setBusy('google');
@@ -392,10 +392,12 @@ export default function ChristmasGame({
   sessionEmail,
   initialProfile,
   suggestedName,
+  authRedirectTo = '/christmas-game',
 }: {
   sessionEmail: string | null;
   initialProfile: Profile | null;
   suggestedName: string;
+  authRedirectTo?: string;
 }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
@@ -869,7 +871,7 @@ export default function ChristmasGame({
           </p>
         </div>
 
-        {phase === 'gate' && <AuthGate />}
+        {phase === 'gate' && <AuthGate redirectTo={authRedirectTo} />}
 
         {sessionEmail && (phase === 'profile' || (editing && phase === 'ready')) && (
           <ProfileForm
