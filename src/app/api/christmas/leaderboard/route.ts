@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
       hasMore: offset + rows.length < total,
       me,
     }, {
-      headers: { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=60', 'X-Content-Type-Options': 'nosniff' },
+      headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
     });
   } catch {
     return NextResponse.json({ error: 'leaderboard_unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
