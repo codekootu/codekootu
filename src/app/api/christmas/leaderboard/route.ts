@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,15 +20,39 @@ export async function GET(req: NextRequest) {
       console.error('[christmas] public leaderboard RPC failed:', error.code);
       return NextResponse.json({ error: 'leaderboard_unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
+
+    // Public ranking comes from the service-role call. If a verified member session
+    // exists, fetch only that member's own standing through their authenticated client.
+    let me: { best: number; place: number; total: number } | null = null;
+    try {
+      const sessionClient = createClient();
+      const { data: { user } } = await sessionClient.auth.getUser();
+      if (user) {
+        const { data: standing } = await sessionClient.rpc('christmas_my_standing');
+        const row = Array.isArray(standing) ? standing[0] : standing;
+        if (row) me = { best: Number(row.best_score), place: Number(row.place), total: Number(row.total_players) };
+      }
+    } catch {
+      // Public leaderboard remains available if optional personal standing is unavailable.
+    }
+
     const rows = (data ?? []).map((r: any) => ({
       place: Number(r.place),
       name: String(r.display_name ?? 'Player').slice(0, 40),
       score: Number(r.score),
       achievedAt: r.achieved_at ?? null,
-      isMe: Boolean(r.is_me),
+      isMe: Boolean(me && me.place === Number(r.place)),
     }));
-    const total = Number(data?.[0]?.total_players ?? 0);
-    return NextResponse.json({ rows, top: rows.slice(0, 5), total, limit, offset, hasMore: offset + rows.length < total }, {
+    const total = Number(data?.[0]?.total_players ?? me?.total ?? 0);
+    return NextResponse.json({
+      rows,
+      top: rows.slice(0, 5),
+      total,
+      limit,
+      offset,
+      hasMore: offset + rows.length < total,
+      me,
+    }, {
       headers: { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=60', 'X-Content-Type-Options': 'nosniff' },
     });
   } catch {
