@@ -14,24 +14,34 @@ export const metadata: Metadata = {
 export default async function ChristmasGamePage() {
   try {
     const admin = createAdminClient();
-    const { data, error } = await admin
+    const { data: scores, error: scoresError } = await admin
       .from('christmas_scores')
-      .select('user_id, display_name, score, created_at, flagged, game_profiles!inner(review_status)')
+      .select('user_id, display_name, score, created_at, flagged')
       .eq('flagged', false)
-      .in('game_profiles.review_status', ['clear', 'approved'])
       .order('score', { ascending: false })
       .order('created_at', { ascending: true })
       .limit(1000);
 
-    if (error) {
-      console.error('[christmas] hall of fame query failed:', error.code, error.message);
-      return <ChristmasHallOfFame winners={[]} unavailable />;
-    }
+    if (scoresError) throw scoresError;
 
-    // One best verified score per player; ties go to the earliest achievement.
+    const userIds = [...new Set((scores ?? []).map((row) => row.user_id))];
+    if (userIds.length === 0) return <ChristmasHallOfFame winners={[]} />;
+
+    const { data: profiles, error: profilesError } = await admin
+      .from('game_profiles')
+      .select('user_id, review_status')
+      .in('user_id', userIds);
+    if (profilesError) throw profilesError;
+
+    const eligible = new Set(
+      (profiles ?? [])
+        .filter((profile) => profile.review_status === 'clear' || profile.review_status === 'approved')
+        .map((profile) => profile.user_id),
+    );
+
     const bestByPlayer = new Map<string, { name: string; score: number }>();
-    for (const row of data ?? []) {
-      if (!bestByPlayer.has(row.user_id)) {
+    for (const row of scores ?? []) {
+      if (eligible.has(row.user_id) && !bestByPlayer.has(row.user_id)) {
         bestByPlayer.set(row.user_id, { name: row.display_name, score: row.score });
       }
     }
@@ -44,7 +54,7 @@ export default async function ChristmasGamePage() {
 
     return <ChristmasHallOfFame winners={winners} />;
   } catch (error) {
-    console.error('[christmas] hall of fame service unavailable:', error instanceof Error ? error.message : 'unknown error');
+    console.error('[christmas] hall of fame query failed:', error instanceof Error ? error.message : 'unknown error');
     return <ChristmasHallOfFame winners={[]} unavailable />;
   }
 }
