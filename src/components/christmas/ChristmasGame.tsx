@@ -1007,7 +1007,7 @@ export default function ChristmasGame({
           <div className="flex items-center gap-2 text-[9px] font-bold tracking-[0.13em] uppercase text-white/85">
             <Sparkles className="h-3.5 w-3.5 text-[#FF2A3C]" /><span>CODE KOOTU · CHRISTMAS ARCADE</span><Sparkles className="h-3.5 w-3.5 text-[#FF2A3C]" />
           </div>
-          <span className="text-[8px] font-mono tracking-wider text-white/40">ENDLESS WINTER RUN</span>
+          <div className="flex items-center gap-3"><span className="text-[8px] font-mono tracking-wider text-white/40">ENDLESS WINTER RUN</span><Link href="/christmas-game/leaderboard" className="text-[9px] font-mono font-bold tracking-wider text-[#FF5362]">RANKINGS ↗</Link></div>
         </div>
       </div>
       <main className="relative z-10 mx-auto max-w-6xl px-3 sm:px-6 py-4 sm:py-12">
