@@ -1,31 +1,5 @@
-import type { Metadata } from 'next';
-import { createClient } from '@/lib/supabase/server';
-import ChristmasGame from '@/components/christmas/ChristmasGame';
-import { canAccessChristmasGame } from '@/lib/christmas/launch';
-import { isBlockedChristmasEmail } from '@/lib/christmas/blocked-emails';
+import { redirect } from 'next/navigation';
 
-export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'Santa Tree Jump | CodeKootu', robots: { index: false, follow: false } };
-
-export default async function ChristmasPlayPage() {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-
-  if (user && isBlockedChristmasEmail(user.email)) {
-    return <main className="flex min-h-screen items-center justify-center bg-black px-6 text-center text-white"><div className="max-w-md border border-red-500/30 p-8"><h1 className="text-xl font-bold">Gameplay unavailable</h1><p className="mt-3 text-sm text-white/60">This account cannot access game submissions.</p></div></main>;
-  }
-  if (user && !canAccessChristmasGame(user)) {
-    return <main className="flex min-h-screen items-center justify-center bg-black px-6 text-center text-white"><div className="max-w-md border border-white/15 p-8"><h1 className="text-xl font-bold">Game access is not open yet</h1><p className="mt-3 text-sm text-white/60">The public leaderboard remains available without signing in.</p></div></main>;
-  }
-
-  let profile: { display_name: string; phone: string } | null = null;
-  if (user) {
-    const { data: review, error } = await supabase.from('game_profiles').select('review_status').eq('user_id', user.id).maybeSingle();
-    if (error || review?.review_status === 'rejected') {
-      return <main className="flex min-h-screen items-center justify-center bg-black px-6 text-center text-white"><div className="max-w-md border border-red-500/30 p-8"><h1 className="text-xl font-bold">Gameplay unavailable</h1><p className="mt-3 text-sm text-white/60">This account cannot currently access game submissions.</p></div></main>;
-    }
-    const result = await supabase.from('game_profiles').select('display_name, phone').eq('user_id', user.id).maybeSingle();
-    profile = result.data;
-  }
-  return <ChristmasGame sessionEmail={user?.email?.toLowerCase() ?? null} initialProfile={profile ? { displayName: profile.display_name, phone: profile.phone } : null} />;
+export default function ChristmasPlayRedirect() {
+  redirect('/christmas-game');
 }

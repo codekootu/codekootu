@@ -10,7 +10,7 @@ import { drawDistractions } from './distractions';
 import { validateName, validatePhone } from '@/lib/christmas/validation';
 import { drawBackdrop, drawSanta, drawTree, makeFlakes, themeAt, type Flake } from './sprites';
 
-type Phase = 'gate' | 'profile' | 'ready' | 'starting' | 'countdown' | 'playing' | 'paused' | 'saving' | 'saved' | 'error';
+type Phase = 'gate' | 'profile' | 'ready' | 'starting' | 'countdown' | 'playing' | 'paused' | 'saving' | 'saved' | 'guest-finished' | 'error';
 
 interface Profile {
   displayName: string;
@@ -228,11 +228,11 @@ function AuthGate() {
   return (
     <Frame className="p-7 sm:p-9 max-w-md w-full mx-auto">
       <div className="flex items-center gap-2 text-[#EF4444] text-[10px] font-bold tracking-[0.3em] uppercase mb-3">
-        <Lock className="h-3.5 w-3.5" /> Members only
+        <Lock className="h-3.5 w-3.5" /> Save your score
       </div>
-      <h2 className="text-2xl font-bold tracking-tight mb-2">Sign in to play</h2>
+      <h2 className="text-2xl font-bold tracking-tight mb-2">Sign in to save scores</h2>
       <p className="text-xs text-white/60 leading-relaxed mb-6">
-        Scores are tied to a verified account so the leaderboard stays honest. Use Google or get a one-time code by email.
+        You can play anonymously. Sign in with Google or email to create your player profile and save future verified scores to the leaderboard.
       </p>
 
       {err && <div role="alert" className="mb-4 border border-[#EF4444]/50 bg-[#DC2626]/10 text-[#fca5a5] text-xs font-mono p-3">{err}</div>}
@@ -382,7 +382,7 @@ export default function ChristmasGame({
   const supabase = useMemo(() => createClient(), []);
 
   const [profile, setProfile] = useState<Profile | null>(initialProfile);
-  const [phase, setPhase] = useState<Phase>(() => (!sessionEmail ? 'gate' : initialProfile ? 'ready' : 'profile'));
+  const [phase, setPhase] = useState<Phase>(() => (!sessionEmail ? 'ready' : initialProfile ? 'ready' : 'profile'));
   const [editing, setEditing] = useState(false);
   const [countdown, setCountdown] = useState(3);
   const [liveScore, setLiveScore] = useState(0);
@@ -440,7 +440,7 @@ export default function ChristmasGame({
   // react to sign-in / sign-out coming from the server component
   useEffect(() => {
     if (!sessionEmail) {
-      setPhase('gate');
+      setPhase('ready');
       setProfile(null);
     } else if (phaseRef.current === 'gate') {
       setPhase(profile ? 'ready' : 'profile');
@@ -468,7 +468,7 @@ export default function ChristmasGame({
     if (sessionEmail && profile) void loadBoard();
   }, [sessionEmail, profile, loadBoard]);
 
-  const canvasVisible = !!(sessionEmail && profile && phase !== 'gate' && phase !== 'profile' && !editing);
+  const canvasVisible = !!((!sessionEmail || profile) && phase !== 'gate' && phase !== 'profile' && !editing);
   const currentLevel = levelForScore(liveScore);
   const levelStart = scoreThresholdForLevel(currentLevel);
   const nextLevel = scoreThresholdForLevel(currentLevel + 1);
@@ -495,7 +495,12 @@ export default function ChristmasGame({
 
     const finish = (sim: Sim) => {
       const sessionId = sessionIdRef.current;
-      if (!sessionId) return;
+      if (!sessionId) {
+        setLiveScore(sim.score);
+        phaseRef.current = 'guest-finished';
+        setPhase('guest-finished');
+        return;
+      }
       // Close a duck that was already recorded. The terminal release is
       // replayed after the final simulation tick and uses the reserved slot.
       if (duckLoggedRef.current) {
@@ -737,10 +742,12 @@ export default function ChristmasGame({
     phaseRef.current = 'starting';
     setPhase('starting');
     try {
-      const res = await fetch('/api/christmas/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      startLockRef.current = false;
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      let data: any = {};
+      if (sessionEmail) {
+        const res = await fetch('/api/christmas/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        data = await res.json().catch(() => ({}));
+        startLockRef.current = false;
+        if (!res.ok) {
         setErrorMsg(
           data.error === 'rate_limited' || res.status === 429
             ? 'Easy there, Santa! Too many runs in a short time — wait a minute and try again.'
@@ -752,20 +759,26 @@ export default function ChristmasGame({
                   ? 'The game server could not create a run. Please try again in a moment.'
                   : 'Could not start a run. Please try again.'
         );
-        setPhase('error');
-        return;
+          setPhase('error');
+          return;
+        }
+        // Signed-in runs are verified by the server against its production engine.
+        if (data.engineVersion !== ENGINE_VERSION) {
+          setErrorMsg('The game was just updated. Please refresh the page and play again.');
+          phaseRef.current = 'error';
+          setPhase('error');
+          return;
+        }
+        sessionIdRef.current = data.sessionId;
+        simRef.current = new Sim(data.seed);
+      } else {
+        // Guest runs are local-only; no anonymous score is submitted or trusted.
+        sessionIdRef.current = null;
+        const seedBytes = new Uint32Array(1);
+        crypto.getRandomValues(seedBytes);
+        simRef.current = new Sim(seedBytes[0]);
       }
-      // The server verifies every run by replaying it on ITS copy of the engine. If this
-      // browser is running older game code (cached tab / mid-deploy), a whole run would
-      // play out and then fail verification - so refuse to start one instead.
-      if (data.engineVersion !== ENGINE_VERSION) {
-        setErrorMsg('The game was just updated. Please refresh the page (Ctrl+Shift+R, or pull down on mobile) and play again.');
-        phaseRef.current = 'error';
-        setPhase('error');
-        return;
-      }
-      sessionIdRef.current = data.sessionId;
-      simRef.current = new Sim(data.seed);
+      startLockRef.current = false;
       jumpsRef.current = [];
       jumpBufRef.current = 0;
       duckRef.current = false;
@@ -846,7 +859,7 @@ export default function ChristmasGame({
     router.refresh();
   }
 
-  const showCanvas = sessionEmail && profile && phase !== 'gate' && phase !== 'profile';
+  const showCanvas = (!sessionEmail || profile) && phase !== 'gate' && phase !== 'profile';
   const interactive = phase === 'playing';
   function getMusicContext() {
     if (typeof window === 'undefined') return null;
@@ -979,6 +992,7 @@ export default function ChristmasGame({
           <span className="hidden sm:inline text-[10px] font-bold tracking-[0.3em] uppercase text-[#EF4444]">Christmas Edition</span>
           <nav className="ml-auto flex items-center gap-2 sm:gap-3 text-[10px] font-bold tracking-[0.18em] uppercase">
             <Link href="/" className="inline-flex items-center gap-1.5 text-white/70 hover:text-white"><ArrowLeft className="h-3.5 w-3.5" /> Code Kootu</Link>
+            <Link href="/christmas-game/leaderboard" className="inline-flex items-center gap-1.5 text-white/70 hover:text-white"><Trophy className="h-3.5 w-3.5" /> Leaderboard</Link>
             {sessionEmail && (
               <>
                 <Link href="/portal/dashboard" className="hidden sm:inline text-white/70 hover:text-white">Dashboard</Link>
@@ -994,7 +1008,7 @@ export default function ChristmasGame({
           <div className="flex items-center gap-2 text-[9px] font-bold tracking-[0.13em] uppercase text-white/85">
             <Sparkles className="h-3.5 w-3.5 text-[#FF2A3C]" /><span>CODE KOOTU · CHRISTMAS ARCADE</span><Sparkles className="h-3.5 w-3.5 text-[#FF2A3C]" />
           </div>
-          <span className="text-[8px] font-mono tracking-wider text-white/40">ENDLESS WINTER RUN</span>
+          <div className="flex items-center gap-3"><span className="text-[8px] font-mono tracking-wider text-white/40">ENDLESS WINTER RUN</span><Link href="/christmas-game/leaderboard" className="text-[9px] font-mono font-bold tracking-wider text-[#FF5362]">RANKINGS ↗</Link></div>
         </div>
       </div>
       <main className="relative z-10 mx-auto max-w-6xl px-3 sm:px-6 py-4 sm:py-12">
@@ -1011,7 +1025,7 @@ export default function ChristmasGame({
           </p>
         </div>
 
-        {phase === 'gate' && <AuthGate />}
+        {phase === 'gate' && <div className="mx-auto max-w-xl"><p className="mb-5 text-center text-sm text-white/65">Sign in to attach future scores to your player profile.</p><AuthGate /></div>}
 
         {sessionEmail && (phase === 'profile' || (editing && phase === 'ready')) && (
           <ProfileForm
@@ -1027,7 +1041,7 @@ export default function ChristmasGame({
         )}
 
         {showCanvas && !editing && (
-          <div className="grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
+          <div className="grid gap-4 sm:gap-6">
             <div ref={fullscreenStageRef} className={fullscreenFallback ? 'fixed inset-0 z-[100] overflow-y-auto bg-[#05070a] p-3 sm:p-6' : 'relative'}>
               {(fullscreenFallback || isFullscreen) && <button type="button" onClick={() => {
                 setFullscreenFallback(false);
@@ -1070,16 +1084,16 @@ export default function ChristmasGame({
                     <div className="absolute inset-0 flex items-center justify-center bg-black/55 p-4 text-center">
                       {phase === 'ready' && (
                         <div className="space-y-4">
-                          <p className="text-xs font-mono text-white/70">Playing as <span className="text-white font-bold">{profile?.displayName}</span></p>
+                          <p className="text-xs font-mono text-white/70">Playing as <span className="text-white font-bold">{sessionEmail ? profile?.displayName : 'Guest'}</span></p>
                           <label className="mx-auto flex max-w-sm cursor-pointer items-start gap-3 border border-white/15 bg-white/[.04] p-3 text-left text-[10px] leading-5 text-white/70 transition hover:border-[#EF4444]/50">
                             <input type="checkbox" required checked={socialConfirmed} onChange={(e) => setSocialConfirmed(e.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-[#DC2626]" />
                             <span><strong className="block text-white">Before you play</strong>I have liked, shared and commented on the Christmas reel, and followed <strong className="text-white">@code_kootu</strong>. <Link href="/christmas-game/terms" className="text-[#EF4444] underline underline-offset-2">Read terms</Link>.</span>
                           </label>
                           <button onClick={() => void startRun()} disabled={!socialConfirmed} className={btnPrimary}>Start run <ArrowRight className="h-4 w-4" /></button>
                           {!socialConfirmed && <p className="text-[9px] font-mono text-white/35">Tick the confirmation to enable your run.</p>}
-                          <div>
+                          {sessionEmail && <div>
                             <button onClick={() => setEditing(true)} className="text-[11px] font-mono text-white/50 hover:text-white underline">Edit player details</button>
-                          </div>
+                          </div>}
                         </div>
                       )}
                       {phase === 'starting' && <div className="flex items-center gap-3 text-xs font-mono"><Loader2 className="h-4 w-4 animate-spin" /> Getting your run from the server…</div>}
@@ -1099,6 +1113,17 @@ export default function ChristmasGame({
                             ) : (
                               <button onClick={() => setPhase('ready')} className={btnPrimary}>Back</button>
                             )}
+                          </div>
+                        </div>
+                      )}
+                      {phase === 'guest-finished' && (
+                        <div className="space-y-4 max-w-md">
+                          <p className="text-[10px] font-bold tracking-[0.3em] uppercase text-[#FF5362]">GUEST RUN COMPLETE</p>
+                          <p className="text-5xl font-black tabular-nums">{liveScore}</p>
+                          <p className="text-xs font-mono leading-6 text-white/65">You played anonymously. This run is not on the leaderboard. Sign in before your next run to save verified scores.</p>
+                          <div className="flex flex-wrap justify-center gap-3">
+                            <button onClick={() => { phaseRef.current = 'gate'; setPhase('gate'); }} className={btnPrimary}>Sign in to save scores</button>
+                            <button onClick={() => { phaseRef.current = 'ready'; setPhase('ready'); }} className={btnGhost}>Play again as guest</button>
                           </div>
                         </div>
                       )}
@@ -1165,11 +1190,11 @@ export default function ChristmasGame({
                 Keyboard: Space / ↑ / W to jump · ↓ / S to duck. Flying ornaments are obstacles — duck under them, don't jump into them.
               </p>
               <p className="mt-3 text-[11px] font-mono text-white/40 flex items-center gap-2">
-                <Lock className="h-3 w-3" /> Signed in as {sessionEmail} · score is computed on the server, not in your browser.
+                {sessionEmail ? <><Lock className="h-3 w-3" /> Signed in as {sessionEmail} · scores are verified on the server.</> : <>Playing as guest · sign in before a run to save scores.</>}
               </p>
             </div>
 
-            <Leaderboard rows={rows} me={standing} loading={lbLoading} total={lbTotal} />
+
           </div>
         )}
 
