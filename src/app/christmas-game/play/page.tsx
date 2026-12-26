@@ -27,8 +27,5 @@ export default async function ChristmasPlayPage() {
     const result = await supabase.from('game_profiles').select('display_name, phone').eq('user_id', user.id).maybeSingle();
     profile = result.data;
   }
-  const suggestedName = typeof user?.user_metadata?.full_name === 'string'
-    ? user.user_metadata.full_name
-    : typeof user?.user_metadata?.name === 'string' ? user.user_metadata.name : '';
-  return <ChristmasGame sessionEmail={user?.email?.toLowerCase() ?? null} initialProfile={profile ? { displayName: profile.display_name, phone: profile.phone } : null} suggestedName={suggestedName} authRedirectTo="/christmas-game/play" />;
+  return <ChristmasGame sessionEmail={user?.email?.toLowerCase() ?? null} initialProfile={profile ? { displayName: profile.display_name, phone: profile.phone } : null} />;
 }
