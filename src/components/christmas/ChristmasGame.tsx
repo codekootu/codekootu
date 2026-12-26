@@ -228,11 +228,11 @@ function AuthGate() {
   return (
     <Frame className="p-7 sm:p-9 max-w-md w-full mx-auto">
       <div className="flex items-center gap-2 text-[#EF4444] text-[10px] font-bold tracking-[0.3em] uppercase mb-3">
-        <Lock className="h-3.5 w-3.5" /> Members only
+        <Lock className="h-3.5 w-3.5" /> Save your score
       </div>
-      <h2 className="text-2xl font-bold tracking-tight mb-2">Sign in to play</h2>
+      <h2 className="text-2xl font-bold tracking-tight mb-2">Sign in to save scores</h2>
       <p className="text-xs text-white/60 leading-relaxed mb-6">
-        Scores are tied to a verified account so the leaderboard stays honest. Use Google or get a one-time code by email.
+        You can play anonymously. Sign in with Google or email to create your player profile and save future verified scores to the leaderboard.
       </p>
 
       {err && <div role="alert" className="mb-4 border border-[#EF4444]/50 bg-[#DC2626]/10 text-[#fca5a5] text-xs font-mono p-3">{err}</div>}
