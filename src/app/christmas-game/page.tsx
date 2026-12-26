@@ -8,6 +8,8 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Christmas Arcade — Endless Winter Run | CodeKootu',
   description: 'Play the CodeKootu Christmas Arcade. Play anonymously or sign in to save verified scores.',
+  robots: { index: true, follow: true },
+  keywords: ['CodeKootu Christmas Arcade', 'Christmas game', 'endless winter run', 'play online'],
   alternates: { canonical: 'https://www.codekootu.codes/christmas-game' },
   openGraph: { title: 'Christmas Arcade | CodeKootu', description: 'Play the endless winter run.', url: 'https://www.codekootu.codes/christmas-game', siteName: 'CodeKootu', type: 'website' },
   twitter: { card: 'summary', title: 'Christmas Arcade | CodeKootu', description: 'Play the endless winter run.' },
