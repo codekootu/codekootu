@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import FloatingTeamButton from '@/components/FloatingTeamButton';
 import SeasonalEasterEggs from '@/components/SeasonalEasterEggs';
-import ChristmasGameButton from '@/components/christmas/ChristmasGameButton';
 
 export const metadata: Metadata = {
   title: "Code Kootu",
@@ -23,7 +22,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <FloatingTeamButton />
-        <ChristmasGameButton />
         <SeasonalEasterEggs />
       </body>
     </html>
