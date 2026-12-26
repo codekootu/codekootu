@@ -1,10 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 type Row = { place: number; name: string; score: number };
 
 export default function PublicChristmasLeaderboard({ initialRows, initialTotal }: { initialRows: Row[]; initialTotal: number }) {
+  const [intro, setIntro] = useState(true);
+  useEffect(() => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => setIntro(false), reduced ? 350 : 2450);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [rows, setRows] = useState(initialRows);
   const [total, setTotal] = useState(initialTotal);
   const [loading, setLoading] = useState(false);
@@ -42,6 +48,18 @@ export default function PublicChristmasLeaderboard({ initialRows, initialTotal }
 
   return (
     <div className="relative">
+      {intro && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#050507] animate-[lb-curtain_2.45s_ease_forwards]" aria-hidden="true">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_55%,rgba(201,30,58,.24),transparent_48%)]" />
+          <div className="lb-sweep absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+          <div className="relative text-center">
+            <p className="font-mono text-[9px] tracking-[.55em] text-[#ff7180] animate-[lb-rise_.65s_ease_.2s_both]">THE WINTER RUN · FINAL STANDINGS</p>
+            <h2 className="mt-4 text-3xl font-black tracking-[.18em] text-white sm:text-5xl animate-[lb-rise_.8s_cubic-bezier(.16,1,.3,1)_.45s_both]">THE PODIUM</h2>
+            <div className="mx-auto mt-6 h-px w-40 bg-gradient-to-r from-transparent via-[#ff5362] to-transparent animate-[lb-line_.9s_ease_.7s_both]" />
+          </div>
+        </div>
+      )}
+
       <div aria-hidden className="pointer-events-none absolute -top-20 left-1/2 h-80 w-[min(900px,120vw)] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse,rgba(201,30,58,.18),transparent_68%)]" />
       {podium.length > 0 && (
         <section aria-label="Top three players" className="relative mx-auto grid max-w-4xl grid-cols-3 items-end gap-2 sm:gap-5">
@@ -91,7 +109,15 @@ export default function PublicChristmasLeaderboard({ initialRows, initialTotal }
           </div>
         )}
       </section>
-      <style jsx>{`@keyframes fade-in-up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }`}</style>
+      <style jsx>{`
+        @keyframes fade-in-up { from { opacity: 0; transform: translateY(34px) scale(.96); filter:blur(8px); } to { opacity: 1; transform: translateY(0) scale(1); filter:blur(0); } }
+        @keyframes lb-curtain { 0%,72% { opacity:1; visibility:visible; } 100% { opacity:0; visibility:hidden; } }
+        @keyframes lb-rise { from { opacity:0; transform:translateY(24px); filter:blur(8px); } to { opacity:1; transform:translateY(0); filter:blur(0); } }
+        @keyframes lb-line { from { transform:scaleX(0); opacity:0; } to { transform:scaleX(1); opacity:1; } }
+        .lb-sweep { animation:lb-sweep 1.1s ease-in-out .5s both; transform:translateX(-180%) skewX(-18deg); }
+        @keyframes lb-sweep { to { transform:translateX(420%) skewX(-18deg); } }
+        @media(prefers-reduced-motion:reduce) { .lb-sweep { display:none; } }
+      `}</style>
     </div>
   );
 }
