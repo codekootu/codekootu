@@ -8,9 +8,10 @@ export const dynamic = 'force-dynamic';
 
 /** Public read-only access to the existing production ranking RPC. */
 export async function GET(req: NextRequest) {
-  const rawLimit = Number(req.nextUrl.searchParams.get('limit') ?? 25);
+  const allRequested = req.nextUrl.searchParams.get('all') === '1';
+  const rawLimit = Number(req.nextUrl.searchParams.get('limit') ?? (allRequested ? 1000 : 25));
   const rawOffset = Number(req.nextUrl.searchParams.get('offset') ?? 0);
-  const limit = Number.isInteger(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 25;
+  const limit = Number.isInteger(rawLimit) ? Math.min(Math.max(rawLimit, 1), 1000) : 25;
   const offset = Number.isInteger(rawOffset) ? Math.min(Math.max(rawOffset, 0), 10000) : 0;
 
   try {
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
     const total = Number(data?.[0]?.total_players ?? me?.total ?? 0);
     return NextResponse.json({
       rows,
-      top: rows.slice(0, 5),
+      top: allRequested ? rows : rows.slice(0, 5),
       total,
       limit,
       offset,
