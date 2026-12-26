@@ -9,7 +9,10 @@ export default function ChristmasArcadeLanding({ podium, podiumError }: { podium
   const [opened, setOpened] = useState(false);
   function play() {
     setOpened(true);
-    window.setTimeout(() => {\n      gameRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });\n      gameRef.current?.focus({ preventScroll: true });\n    }, 50);
+    window.setTimeout(() => {
+      gameRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      gameRef.current?.focus({ preventScroll: true });
+    }, 50);
   }
   const labels = ['CHAMPION', 'RUNNER-UP', 'THIRD PLACE'];
   const borders = ['border-[#D6AD58]/60', 'border-[#B8C0CC]/50', 'border-[#B87950]/50'];
