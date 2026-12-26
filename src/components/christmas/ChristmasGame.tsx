@@ -383,6 +383,13 @@ export default function ChristmasGame({
 
   const [profile, setProfile] = useState<Profile | null>(initialProfile);
   const [phase, setPhase] = useState<Phase>(() => (!sessionEmail ? 'ready' : initialProfile ? 'ready' : 'profile'));
+  const [introVisible, setIntroVisible] = useState(true);
+
+  useEffect(() => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => setIntroVisible(false), reduced ? 450 : 2850);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [editing, setEditing] = useState(false);
   const [countdown, setCountdown] = useState(3);
   const [liveScore, setLiveScore] = useState(0);
@@ -972,6 +979,45 @@ export default function ChristmasGame({
 
   return (
     <div className="relative min-h-[100dvh] bg-black text-white font-sans selection:bg-[#DC2626]/40">
+      {introVisible && (
+        <div className="ck-arcade-intro fixed inset-0 z-[200] flex items-center justify-center overflow-hidden bg-[#050507]" role="status" aria-label="Loading Christmas Arcade">
+          <div className="ck-intro-stars absolute inset-0" aria-hidden />
+          <div className="ck-intro-orbit absolute h-[min(78vw,420px)] w-[min(78vw,420px)] rounded-full border border-white/10" aria-hidden />
+          <div className="ck-intro-orbit ck-intro-orbit-two absolute h-[min(58vw,310px)] w-[min(58vw,310px)] rounded-full border border-[#ff5362]/25" aria-hidden />
+          <div className="relative z-10 flex flex-col items-center px-6 text-center">
+            <div className="ck-intro-logo-wrap relative flex h-32 w-64 items-center justify-center sm:h-40 sm:w-80">
+              <span className="ck-intro-core absolute h-24 w-24 rounded-full bg-[#c91e3a]/20 blur-2xl" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/codekootu-logo.png" alt="Code Kootu" className="ck-intro-logo relative max-h-24 w-auto object-contain sm:max-h-32" />
+            </div>
+            <p className="ck-intro-kicker mt-7 font-mono text-[9px] tracking-[.42em] text-[#ff7180]">CODE KOOTU PRESENTS</p>
+            <h1 className="ck-intro-title mt-3 text-2xl font-black tracking-[.14em] text-white sm:text-4xl">CHRISTMAS ARCADE</h1>
+            <p className="mt-3 font-mono text-[9px] tracking-[.28em] text-white/40">THE WINTER RUN · 2026</p>
+            <div className="ck-intro-progress mt-9 h-px w-52 overflow-hidden bg-white/15"><span className="block h-full w-1/3 bg-gradient-to-r from-[#8e1428] via-[#ff5362] to-white" /></div>
+          </div>
+          <style jsx>{`
+            .ck-arcade-intro { animation: ck-intro-exit .65s ease 2.2s forwards; }
+            .ck-intro-stars { opacity:.4; background-image:radial-gradient(1px 1px at 18% 24%,#fff 50%,transparent),radial-gradient(1px 1px at 76% 18%,#fff 50%,transparent),radial-gradient(1px 1px at 63% 78%,#fff 50%,transparent),radial-gradient(1px 1px at 31% 68%,#fff 50%,transparent); background-size:230px 210px; animation:ck-star-drift 14s linear infinite; }
+            .ck-intro-orbit { box-shadow:0 0 70px rgba(201,30,58,.08),inset 0 0 50px rgba(201,30,58,.04); animation:ck-orbit-in 1.3s cubic-bezier(.16,1,.3,1) both,ck-orbit-pulse 4s ease-in-out 1.3s infinite; }
+            .ck-intro-orbit-two { animation-delay:.18s,1.48s; }
+            .ck-intro-logo { opacity:0; filter:blur(12px) brightness(2); transform:scale(.72); animation:ck-logo-in 1.15s cubic-bezier(.16,1,.3,1) .48s forwards; }
+            .ck-intro-core { animation:ck-core-in 1.2s ease-out .2s both; }
+            .ck-intro-kicker,.ck-intro-title { opacity:0; transform:translateY(14px); animation:ck-copy-in .7s ease-out 1s forwards; }
+            .ck-intro-title { animation-delay:1.12s; }
+            .ck-intro-progress span { animation:ck-progress 1.3s ease-in-out infinite; }
+            @keyframes ck-intro-exit { to { opacity:0; visibility:hidden; pointer-events:none; } }
+            @keyframes ck-orbit-in { from { opacity:0; transform:scale(.45) rotate(-35deg); } to { opacity:1; transform:scale(1) rotate(0); } }
+            @keyframes ck-orbit-pulse { 50% { opacity:.45; transform:scale(1.035); } }
+            @keyframes ck-logo-in { 65% { opacity:1; filter:blur(0) brightness(1.6); } to { opacity:1; filter:blur(0) brightness(1); transform:scale(1); } }
+            @keyframes ck-core-in { from { opacity:0; transform:scale(.2); } to { opacity:1; transform:scale(1.6); } }
+            @keyframes ck-copy-in { to { opacity:1; transform:translateY(0); } }
+            @keyframes ck-progress { from { transform:translateX(-130%); } to { transform:translateX(390%); } }
+            @keyframes ck-star-drift { to { background-position:120px 210px; } }
+            @media(prefers-reduced-motion:reduce) { .ck-arcade-intro,.ck-arcade-intro * { animation-duration:.01ms!important; animation-delay:0ms!important; } }
+          `}</style>
+        </div>
+      )}
+
       {/* grid backdrop */}
       <div
         aria-hidden

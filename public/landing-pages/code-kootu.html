@@ -58,6 +58,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 }
 .page{ position:relative; z-index:10; }
 
+.arcade-footer-link a{display:flex;align-items:center;gap:9px;color:#dfe7e0!important;font-weight:500;letter-spacing:.025em;transition:color .25s ease,text-shadow .25s ease;}
+.arcade-footer-link a>span:first-child{color:#e0231c;font-size:13px;text-shadow:0 0 14px rgba(224,35,28,.65)}
+.arcade-footer-link a:hover{color:#fff!important;text-shadow:0 0 18px rgba(224,35,28,.35)}
+.arcade-footer-tag{border:1px solid rgba(224,35,28,.45);padding:1px 5px;color:#ff796b;font:500 8px/1.5 ui-monospace,monospace;letter-spacing:.14em}
+
 /* ============================================================= type */
 .eyebrow{
   font-size:10px; font-weight:500; letter-spacing:.22em; text-transform:uppercase;
@@ -1180,7 +1185,7 @@ html.signin-open,html.signin-open body{overflow:hidden;}
       <li><a href="https://www.instagram.com/code_kootu" target="_blank" rel="noopener" data-cursor>Instagram</a></li>
       <li><a href="https://www.youtube.com/channel/UCgYINzq9yyH26bQ1mYJcDcg/" target="_blank" rel="noopener noreferrer" data-cursor>YouTube</a></li>
       <li><a href="mailto:codekootu@gmail.com" data-cursor>Contact Us</a></li>
-      <li><a href="/christmas-game" data-cursor>Christmas Arcade</a></li>
+      <li class="arcade-footer-link"><a href="/christmas-game" data-cursor><span aria-hidden="true">✳</span> Christmas Arcade <span class="arcade-footer-tag">PLAY</span></a></li>
       <li><a href="/privacy" data-cursor>Privacy Policy</a></li>
       <li><a href="/terms" data-cursor>Terms of Service</a></li>
     </ul></div>
