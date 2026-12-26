@@ -746,6 +746,7 @@ export default function ChristmasGame({
       if (sessionEmail) {
         const res = await fetch('/api/christmas/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
         data = await res.json().catch(() => ({}));
+        startLockRef.current = false;
         if (!res.ok) {
         setErrorMsg(
           data.error === 'rate_limited' || res.status === 429
